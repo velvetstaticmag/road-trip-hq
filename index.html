@@ -1,0 +1,1282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Road Trip HQ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--forest:#1f4534;--forest2:#2f5d46;--cream:#f6f1e6;--panel:#fffdf8;--gold:#b8943f;--gold-soft:#eee3c4;--ink:#2b2b29;--muted:#6f6b61;--line:#e6ddc8;--red:#a8432f;--shadow:0 1px 2px rgba(45,38,20,.06),0 6px 20px rgba(45,38,20,.07)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14.5px/1.5 Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;color:var(--forest);margin:0;line-height:1.2}
+h1{font-size:27px}h2{font-size:19px}h3{font-size:16px}
+a{color:var(--forest2)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:7px 13px;font-weight:500;transition:background .15s,transform .1s}
+button:hover{background:var(--gold-soft)}button:active{transform:translateY(1px)}
+button.primary{background:var(--forest);border-color:var(--forest);color:#fff}button.primary:hover{background:var(--forest2)}
+button.gold{background:var(--gold);border-color:var(--gold);color:#fff}
+button.danger{color:var(--red)}
+button.link{border:0;background:none;padding:2px 4px;color:var(--forest2)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;min-width:0}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--forest);flex:none;padding:0}
+input[type=color]{padding:2px;height:34px;width:46px;flex:none}
+textarea{min-height:76px;resize:vertical}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--muted)}
+label.f>*:not(span){font-size:14.5px;font-weight:400;color:var(--ink)}
+.grid{display:grid;gap:14px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form .full{grid-column:1/-1}
+.cols2{grid-template-columns:1.4fr 1fr}.cards{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:18px;min-width:0}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.row.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)}.small{font-size:12.5px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;background:var(--gold-soft);font-size:12px;white-space:nowrap}
+button.chip{border:1px solid var(--line);background:var(--panel);padding:4px 11px}
+button.chip.on{background:var(--forest);color:#fff;border-color:var(--forest)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.empty{color:var(--muted);padding:10px 0}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+#app{display:flex;min-height:100vh}
+#side{width:232px;background:var(--forest);color:#eee8d8;position:sticky;top:0;height:100vh;padding:18px 12px;display:flex;flex-direction:column;gap:14px;overflow:auto;flex:none}
+#side .brand{font:600 21px Fraunces,serif;color:#fff;padding:0 8px}
+#side .brand small{display:block;width:34px;height:3px;background:var(--gold);margin-top:6px}
+#side select{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)}
+#side select option{color:var(--ink)}
+#side nav a{display:block;color:#e5dfcf;text-decoration:none;padding:8px 11px;border-radius:9px;margin-bottom:2px}
+#side nav a:hover{background:rgba(255,255,255,.08)}
+#side nav a.on{background:var(--cream);color:var(--forest);font-weight:600}
+#main{flex:1;min-width:0}
+#top{position:sticky;top:0;z-index:900;display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:9px 22px;background:rgba(246,241,230,.94);border-bottom:1px solid var(--line)}
+#menu{display:none;margin-right:auto}
+#save{font-size:12.5px;padding:3px 11px;border-radius:99px;border:1px solid var(--line);background:var(--panel)}
+#save[data-s=saving]{background:var(--gold-soft)}#save[data-s=saved]{color:var(--forest2)}
+#save[data-s=error]{background:#fbe5df;color:var(--red);border-color:#e9b5a8}
+#view{padding:22px;max-width:1280px;margin:0 auto}
+.hero{position:relative;border-radius:20px;overflow:hidden;min-height:230px;display:flex;align-items:flex-end;padding:24px;color:#fff;background:linear-gradient(160deg,#6d8a74,#1f4534);box-shadow:var(--shadow)}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(14,30,22,.82),rgba(14,30,22,.05) 75%)}
+.hero>div{position:relative;z-index:1}.hero h1{color:#fff;font-size:34px}
+.hero .credit{position:absolute;right:12px;top:8px;font-size:11px;z-index:2;color:#fff;text-shadow:0 1px 3px #000}
+.count{margin-left:auto;text-align:right;font:600 42px Fraunces,serif;line-height:1}
+.count small{display:block;font:500 12px Inter,sans-serif}
+.stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.stat{padding:13px 15px}.stat b{display:block;font:600 24px Fraunces,serif;color:var(--forest)}.stat span{font-size:12px;color:var(--muted)}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
+.item{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.click{cursor:pointer}
+.card{padding:0;overflow:hidden;display:flex;flex-direction:column;cursor:pointer}
+.card .body{padding:14px 15px;display:flex;flex-direction:column;gap:6px}
+.card img{width:100%;height:130px;object-fit:cover}
+.star{border:0;background:none;color:var(--gold);font-size:19px;padding:0 3px;line-height:1}
+.filters{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}.filters>*{width:auto;flex:1 1 150px;max-width:260px}
+.map{height:340px;border-radius:14px;border:1px solid var(--line);z-index:0;background:#e9e5d8}
+.split{display:grid;grid-template-columns:330px 1fr;gap:14px}
+.split .list{max-height:72vh;overflow:auto;padding:6px 14px}
+.split .map{height:72vh}
+.sel{background:var(--gold-soft);margin:0 -14px;padding-left:14px!important;padding-right:14px!important}
+.pin{width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.4)}
+.pin.sel2{width:32px;height:32px;border-color:var(--gold);border-width:4px;margin:0}
+.heart{font-size:24px;color:#8b2942;text-shadow:0 0 3px #fff,0 0 3px #fff;line-height:24px}
+.table{width:100%;border-collapse:collapse}.table th{font-size:11.5px;text-align:left;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.table td,.table th{padding:8px 7px;border-bottom:1px solid var(--line);vertical-align:top}
+.scroll{overflow-x:auto}
+.days{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px}
+.days button{flex:none;text-align:left;min-width:104px}.days button.on{background:var(--forest);color:#fff}
+.stop{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:11px;padding:9px 11px}
+.handle{cursor:grab;color:var(--muted);touch-action:none;font-size:18px;padding:0 4px}
+.leg{font-size:12px;color:var(--muted);padding:3px 0 3px 36px}
+#shade{position:fixed;inset:0;background:rgba(25,30,20,.4);z-index:1500}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,100%);background:var(--cream);z-index:1600;display:flex;flex-direction:column;box-shadow:-8px 0 30px rgba(0,0,0,.2)}
+#drawer header,#drawer footer{padding:13px 18px;display:flex;gap:9px;align-items:center;background:var(--panel);border-bottom:1px solid var(--line)}
+#drawer footer{border-top:1px solid var(--line);border-bottom:0}
+#drawer .content{flex:1;overflow:auto;padding:18px}
+.badge{font-weight:500;font-size:10.5px;color:var(--muted)}.badge.osm{color:#2e7d6b}
+.section{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}.thumbs figure{margin:0;width:120px}.thumbs img{width:120px;height:90px;object-fit:cover;border-radius:10px}
+.auth{max-width:380px;margin:10vh auto;display:grid;gap:12px}
+.err{color:var(--red)}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:9px 16px;z-index:2000;max-width:90vw}
+.viewer .edit,.viewer #dsave,.viewer #ddel{display:none!important}
+#print{display:none}
+[hidden]{display:none!important}
+@media(max-width:1000px){.cols2,.split{grid-template-columns:1fr}.split .map{height:55vh;order:-1}.split .list{max-height:none}}
+@media(max-width:780px){#side{position:fixed;left:0;z-index:1400;transform:translateX(-100%);transition:transform .2s}#side.open{transform:none}#menu{display:block}#view{padding:14px}#top{padding:8px 14px}.form{grid-template-columns:1fr}.hero h1{font-size:25px}.count{margin-left:0;text-align:left;margin-top:8px}}
+@media print{#app,#drawer,#shade,#toast,#auth{display:none!important}#print{display:block;background:#fff;color:#000;padding:0}body{background:#fff}.pday{break-inside:avoid;margin-bottom:18px}}
+</style>
+</head>
+<body>
+<div id="auth" hidden></div>
+<div id="app" hidden>
+  <aside id="side">
+    <div class="brand">Road Trip HQ<small></small></div>
+    <select id="tripsel" aria-label="Switch trip"></select>
+    <nav id="nav"></nav>
+  </aside>
+  <div id="main">
+    <div id="top"><button id="menu" aria-label="Menu">☰</button><span id="save" data-s="idle" role="status">Connected</span><button id="retry" class="danger" hidden>Retry</button></div>
+    <div id="view"></div>
+  </div>
+</div>
+<div id="shade" hidden></div>
+<div id="drawer" hidden role="dialog" aria-modal="true"></div>
+<div id="print"></div>
+<div id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+<script src="config.js"></script>
+<script>
+'use strict';
+// ───────── helpers ─────────
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl = u => { if (!u) return ''; const s = /^[a-z][a-z0-9+.-]*:/i.test(u) ? u : 'https://' + u; return /^https?:\/\//i.test(s) ? s : ''; };
+const link = (u, t) => safeUrl(u) ? `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener noreferrer">${esc(t || u)}</a>` : esc(u || '');
+const uid = () => crypto.randomUUID();
+const money = n => Number(n || 0).toLocaleString('en-US', {style:'currency', currency:'USD'});
+const num = n => Number(n || 0);
+const dt = d => new Date(d + 'T12:00:00');
+const fdate = (d, o = {month:'short', day:'numeric', year:'numeric'}) => d ? dt(d.slice(0,10)).toLocaleDateString('en-US', o) : '';
+const fstamp = s => s ? new Date(s).toLocaleString('en-US', {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) : '';
+const today = () => new Date().toLocaleDateString('en-CA');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, 4500); }
+
+const TABLES = ['categories','tags','locations','location_tags','location_photos','location_sources','itinerary_days','itinerary_stops','reservations','expenses','packing_lists','packing_items','checklists','checklist_items','family_memories','notes','attachments','trip_members'];
+const STATUSES = ['Interested','Researching','Shortlisted','Selected','Visited','Not going'];
+const PRIORITIES = ['High','Medium','Low'];
+const BUDGET_CATS = ['Rental car','Gas','Hotels','Food','Attractions','Tickets','Parking','Shopping','Emergency fund','Other'];
+const CAT_COLORS = ['#1f4534','#b8943f','#a8432f','#274c77','#6d4c8f','#2e7d6b','#d9822b','#7a9a3a','#3d4a5c','#80765f'];
+const HERO = 'https://commons.wikimedia.org/wiki/Special:FilePath/Vedauwoo_2017_1.jpg?width=1600';
+
+let sb, S = {user:null, trips:[], trip:null, members:[], profiles:[], d:{}, role:'viewer'};
+
+// ───────── save engine: nothing says "Saved" until the database confirms ─────────
+const Save = {
+  pending: 0, failed: new Map(), chains: new Map(),
+  paint() {
+    const el = $('#save');
+    const s = this.failed.size ? 'error' : this.pending ? 'saving' : el.dataset.s === 'idle' ? 'idle' : 'saved';
+    el.dataset.s = s;
+    el.textContent = s === 'error' ? `Not saved: ${[...this.failed.values()][0].msg}` : s === 'saving' ? 'Saving…' : s === 'saved' ? 'Saved ✓' : 'Connected';
+    $('#retry').hidden = !this.failed.size;
+  },
+  // fn returns a value or throws. Calls sharing a key run in order.
+  run(key, fn) {
+    this.pending++; $('#save').dataset.s = 'saving'; this.paint();
+    const prev = this.chains.get(key) || Promise.resolve();
+    const next = prev.then(async () => {
+      try {
+        const value = await fn();
+        this.failed.delete(key);
+        return {ok:true, value};
+      } catch (e) {
+        console.error(e);
+        this.failed.set(key, {fn, msg: e.message || 'connection problem'});
+        return {ok:false, error:e};
+      } finally { this.pending--; this.paint(); }
+    });
+    this.chains.set(key, next);
+    return next;
+  },
+  async retry() {
+    const jobs = [...this.failed]; this.failed.clear();
+    for (const [k, j] of jobs) await this.run(k, j.fn);
+    if (!this.failed.size) { await refresh(); }
+  },
+  get unsafe() { return this.pending > 0 || this.failed.size > 0; }
+};
+const must = ({data, error}) => { if (error) throw error; return data; };
+const list = t => S.d[t] || (S.d[t] = []);
+const find = (t, id) => list(t).find(r => r.id === id);
+function cache(t, row) {
+  const arr = t === 'trips' ? S.trips : list(t);
+  const i = arr.findIndex(r => r.id === row.id);
+  if (i < 0) arr.push(row); else Object.assign(arr[i], row);
+  if (t === 'trips' && S.trip?.id === row.id) S.trip = arr.find(r => r.id === row.id);
+}
+function uncache(t, id) { if (t === 'trips') S.trips = S.trips.filter(r => r.id !== id); else S.d[t] = list(t).filter(r => r.id !== id); }
+
+const db = {
+  insert(t, row) {
+    row = {id: uid(), ...row};
+    if (t !== 'trips' && t !== 'users' && !row.trip_id) row.trip_id = S.trip.id;
+    return Save.run(t + ':' + row.id, async () => {
+      let res = await sb.from(t).insert(row).select().single();
+      // a retry after a lost response: the row is already there
+      if (res.error?.code === '23505' && /pkey/.test(res.error.message)) res = await sb.from(t).update(row).eq('id', row.id).select().single();
+      const data = must(res); cache(t, data); return data;
+    });
+  },
+  update(t, id, patch) {
+    return Save.run(t + ':' + id, async () => {
+      const res = await sb.from(t).update(patch).eq('id', id).select();
+      const rows = must(res);
+      if (!rows.length) throw new Error('No permission, or the record was deleted');
+      cache(t, rows[0]); return rows[0];
+    });
+  },
+  remove(t, id) {
+    return Save.run(t + ':' + id, async () => {
+      const gone = must(await sb.from(t).delete().eq('id', id).select());
+      if (!gone.length && must(await sb.from(t).select('id').eq('id', id)).length) throw new Error('No permission to delete');
+      uncache(t, id); return true;
+    });
+  }
+};
+
+// ───────── forms: autosave existing records, explicit save for new ones ─────────
+const forms = new Set();
+const F = (k, label, type = 'text', extra = {}) => ({k, label, type, ...extra});
+function control(f, v) {
+  const a = `name="${f.k}" ${f.required ? 'required' : ''}`;
+  if (f.type === 'textarea') return `<textarea ${a}>${esc(v)}</textarea>`;
+  if (f.type === 'select') {
+    const opts = f.options().map(o => Array.isArray(o) ? o : [o, o]);
+    return `<select ${a}>${opts.map(([val, t]) => `<option value="${esc(val)}" ${String(v ?? '') === String(val) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  }
+  if (f.type === 'checkbox') return `<input type="checkbox" ${a} ${v ? 'checked' : ''}>`;
+  const type = f.type === 'datetime' ? 'datetime-local' : f.type;
+  const val = f.type === 'datetime' ? String(v || '').slice(0,16) : f.type === 'time' ? String(v || '').slice(0,5) : v;
+  return `<input type="${type}" ${a} value="${esc(val)}" ${f.type === 'number' ? `step="${f.step || 'any'}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''}` : ''}>`;
+}
+const fieldsHtml = (fields, row, badge) => fields.map(f => f.heading ? `<h3 class="full" style="margin-top:8px">${esc(f.heading)}</h3>` :
+  `<label class="f ${f.full || f.type === 'textarea' ? 'full' : ''}"><span>${esc(f.label)} ${badge ? badge(f.k, row?.[f.k]) : ''}</span>${control(f, row?.[f.k] ?? f.def)}</label>`).join('');
+function readField(f, el) {
+  if (f.type === 'checkbox') return el.checked;
+  const v = el.value.trim();
+  if (v === '') return f.zero ? 0 : null;
+  return f.type === 'number' ? Number(v) : v;
+}
+function bindForm(formEl, {table, id, fields, after}) {
+  const c = {
+    dirty: new Set(), timer: null, isNew: !id, el: formEl,
+    values(keys) {
+      const o = {};
+      for (const f of fields) if (f.k && (!keys || keys.has(f.k))) o[f.k] = readField(f, formEl.elements[f.k]);
+      return o;
+    },
+    valid(show) { if (formEl.checkValidity()) return true; if (show) formEl.reportValidity(); return false; },
+    async flush(show) {
+      clearTimeout(this.timer);
+      if (!this.dirty.size || this.isNew) return true;
+      if (!this.valid(show)) return false;
+      const keys = new Set(this.dirty), patch = this.values(keys);
+      const sent = [...keys].map(k => [k, formEl.elements[k].value, formEl.elements[k].checked]);
+      const r = await db.update(table, id, patch);
+      if (!r.ok) return false;
+      // keep fields the user changed again while we were saving
+      for (const [k, v, on] of sent) if (formEl.elements[k].value === v && formEl.elements[k].checked === on) this.dirty.delete(k);
+      if (after) await after(r.value, patch);
+      return true;
+    },
+    destroy() { clearTimeout(this.timer); forms.delete(this); }
+  };
+  const onEdit = e => {
+    if (!e.target.name) return;
+    c.dirty.add(e.target.name);
+    if (c.isNew) return;
+    $('#save').dataset.s = 'saving'; $('#save').textContent = 'Unsaved changes';
+    clearTimeout(c.timer); c.timer = setTimeout(() => c.flush(), 900);
+  };
+  formEl.addEventListener('input', onEdit);
+  formEl.addEventListener('change', onEdit);
+  formEl.addEventListener('submit', e => e.preventDefault());
+  forms.add(c);
+  return c;
+}
+async function flushAll() {
+  let ok = true;
+  for (const c of [...forms]) {
+    if (!c.el.isConnected) { c.destroy(); continue; }
+    if (c.isNew ? c.dirty.size : !(await c.flush(true))) ok = false;
+  }
+  return ok && !Save.failed.size;
+}
+const hasDirty = () => [...forms].some(c => c.el.isConnected && c.dirty.size);
+window.addEventListener('beforeunload', e => { if (hasDirty() || Save.unsafe) { e.preventDefault(); e.returnValue = ''; } });
+
+// ───────── drawer (record editor) ─────────
+let drawer = null;
+function openDrawer({title, table, row, fields, defaults = {}, extra, badge, after, onCreate, onDelete, delLabel = 'Delete'}) {
+  closeDrawer(true);
+  const d = $('#drawer');
+  d.innerHTML = `<header><h2 class="grow">${esc(title)}</h2><button id="dclose" aria-label="Close">✕</button></header>
+    <div class="content">${fields ? `<form class="form" novalidate>${fieldsHtml(fields, row || defaults, badge)}</form>` : ''}<div id="extra"></div></div>
+    ${fields ? `<footer>${row ? `<button id="ddel" class="danger">${delLabel}</button>` : ''}<span class="grow"></span><button id="dsave" class="primary">${row ? 'Save' : 'Create'}</button></footer>` : ''}`;
+  d.hidden = false; $('#shade').hidden = false;
+  drawer = {form:null, table, id:row?.id};
+  if (fields) {
+    const formEl = $('form', d);
+    if (S.role === 'viewer') $$('input,select,textarea', formEl).forEach(x => x.disabled = true);
+    const c = drawer.form = bindForm(formEl, {table, id: row?.id, fields, after});
+    $('#dsave').onclick = async () => {
+      if (!c.valid(true)) return;
+      const btn = $('#dsave'); btn.disabled = true;
+      if (row) {
+        fields.forEach(f => f.k && c.dirty.add(f.k));
+        if (await c.flush(true)) { closeDrawer(true); render(); }
+      } else {
+        const newRow = {...defaults, ...c.values()};
+        drawer.newId = drawer.newId || uid();
+        const r = await db.insert(table, {id: drawer.newId, ...newRow});
+        if (r.ok) { c.dirty.clear(); closeDrawer(true); if (after) await after(r.value, newRow); render(); if (onCreate) onCreate(r.value); }
+      }
+      btn.disabled = false;
+    };
+    if (row) $('#ddel').onclick = async () => {
+      if (!confirm(`${delLabel} this? This cannot be undone.`)) return;
+      clearTimeout(c.timer);
+      const r = onDelete ? await onDelete(row) : await db.remove(table, row.id);
+      if (r.ok) { c.dirty.clear(); closeDrawer(true); render(); }
+    };
+  }
+  $('#dclose').onclick = () => requestClose();
+  if (extra) extra($('#extra'), row);
+}
+function closeDrawer(force) {
+  if (!drawer) return;
+  drawer.form?.destroy(); drawer = null;
+  $('#drawer').hidden = true; $('#shade').hidden = true; $('#drawer').innerHTML = '';
+}
+async function requestClose() {
+  if (!drawer) return true;
+  const c = drawer.form;
+  if (c?.isNew && c.dirty.size && !confirm('Discard this new, unsaved entry?')) return false;
+  if (c && !c.isNew && !(await c.flush(true)) && !confirm('Your latest changes are NOT saved. Close and discard them?')) return false;
+  if (c && !c.isNew) Save.failed.delete(drawer.table + ':' + drawer.id);
+  Save.paint(); closeDrawer(true); render(); return true;
+}
+
+// ───────── files ─────────
+const urlCache = new Map();
+async function signed(path) {
+  const hit = urlCache.get(path);
+  if (hit && hit.exp > Date.now()) return hit.url;
+  const data = must(await sb.storage.from('trip-files').createSignedUrl(path, 3600));
+  urlCache.set(path, {url:data.signedUrl, exp:Date.now() + 3000000});
+  return data.signedUrl;
+}
+function hydrate(root = document) {
+  $$('[data-path]', root).forEach(async el => {
+    try { const u = await signed(el.dataset.path); if (el.tagName === 'IMG') el.src = u; else el.href = u; } catch { el.title = 'File unavailable'; }
+  });
+}
+async function uploadFile(file, table, row) {
+  if (file.size > 15 * 1024 * 1024) { toast(`${file.name} is over 15 MB`); return false; }
+  const path = `${S.trip.id}/${uid()}-${file.name.replace(/[^\w.\-]+/g, '_')}`;
+  const up = await Save.run('file:' + path, async () => must(await sb.storage.from('trip-files').upload(path, file, {upsert:true, contentType:file.type || undefined})));
+  if (!up.ok) return false;
+  if (table === 'cover') return (await db.update('trips', S.trip.id, {cover_path:path})).ok;
+  return (await db.insert(table, {...row, storage_path:path})).ok;
+}
+async function removeFileRow(table, row) {
+  const r = await db.remove(table, row.id);
+  if (r.ok && row.storage_path) await sb.storage.from('trip-files').remove([row.storage_path]);
+  return r;
+}
+function attachBox(el, key, id) {
+  const paint = () => {
+    const rows = list('attachments').filter(a => a[key] === id);
+    el.innerHTML = `<div class="section"><h3>Photos and documents</h3>${rows.map(a => `<div class="item"><a class="grow" data-path="${esc(a.storage_path)}" target="_blank" rel="noopener">${esc(a.file_name)}</a><button class="link danger edit" data-del="${a.id}">Remove</button></div>`).join('') || '<p class="empty">No files yet.</p>'}
+      <input type="file" multiple class="edit" accept="image/*,application/pdf,.doc,.docx,.txt"></div>`;
+    hydrate(el);
+    $('input', el).onchange = async e => { for (const f of e.target.files) await uploadFile(f, 'attachments', {[key]:id, file_name:f.name, mime_type:f.type}); paint(); };
+    $$('[data-del]', el).forEach(b => b.onclick = async () => { if (confirm('Remove this file?')) { await removeFileRow('attachments', find('attachments', b.dataset.del)); paint(); } });
+  };
+  paint();
+}
+
+// ───────── free map services: search (Nominatim), places (Overpass), routes (OSRM) ─────────
+let geoQueue = Promise.resolve(), geoLast = 0;
+const geoCache = new Map();
+function nominatim(q, extra = '') {
+  const key = q + extra;
+  if (geoCache.has(key)) return Promise.resolve(geoCache.get(key));
+  const job = geoQueue.then(async () => {
+    const wait = 1100 - (Date.now() - geoLast); if (wait > 0) await sleep(wait);
+    geoLast = Date.now();
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&extratags=1&namedetails=1&limit=10&q=${encodeURIComponent(q)}${extra}`);
+    if (!r.ok) throw new Error('Place search is unavailable right now');
+    const j = await r.json(); geoCache.set(key, j); return j;
+  });
+  geoQueue = job.catch(() => {});
+  return job;
+}
+async function geocode(q) {
+  if (!q) return null;
+  try { const [h] = await nominatim(q); return h ? {lat:+h.lat, lng:+h.lon, display:h.display_name} : null; } catch { return null; }
+}
+const fullAddress = l => [l.address || l.name, l.city, l.state, l.country].filter(Boolean).join(', ');
+async function locate(l) {
+  // try the named place first, then the street address, then the town
+  for (const q of [[l.name, l.city, l.state].filter(Boolean).join(', '), l.address && fullAddress(l)]) {
+    if (!q) continue; const g = await geocode(q); if (g) return g;
+  }
+  return null;
+}
+const routeCache = new Map();
+async function route(points) {
+  const key = points.map(p => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
+  if (routeCache.has(key)) return routeCache.get(key);
+  const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${key}?overview=full&geometries=geojson`);
+  const j = await r.json().catch(() => ({}));
+  if (j.code !== 'Ok') throw new Error('No driving route found');
+  const out = {line: j.routes[0].geometry.coordinates.map(([x, y]) => [y, x]), miles: j.routes[0].distance / 1609.344, mins: j.routes[0].duration / 60,
+    legs: j.routes[0].legs.map(l => ({miles:l.distance / 1609.344, mins:l.duration / 60}))};
+  routeCache.set(key, out); return out;
+}
+const hm = m => { m = Math.round(m); return m >= 60 ? `${Math.floor(m/60)} h ${m%60} min` : `${m} min`; };
+const drive = r => `${r.miles.toFixed(0)} mi · ${hm(r.mins)}`;
+
+const located = r => r && r.latitude != null && r.longitude != null;
+function dayPoints(day) {
+  const pts = [];
+  if (day.start_lat != null) pts.push({lat:day.start_lat, lng:day.start_lng, label:day.start_location});
+  for (const s of dayStops(day.id)) { const l = s.location_id && find('locations', s.location_id); if (located(l)) pts.push({lat:l.latitude, lng:l.longitude, label:s.title, stop:s.id}); }
+  if (day.end_lat != null) pts.push({lat:day.end_lat, lng:day.end_lng, label:day.destination});
+  return pts;
+}
+const tripPoints = () => days().flatMap(dayPoints).filter((p, i, a) => !i || p.lat !== a[i-1].lat || p.lng !== a[i-1].lng);
+const days = () => [...list('itinerary_days')].sort((a, b) => a.day_date.localeCompare(b.day_date));
+const dayStops = id => list('itinerary_stops').filter(s => s.day_id === id).sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+const cat = id => find('categories', id) || {name:'Uncategorized', color:'#80765f'};
+
+let maps = [];
+function makeMap(el) {
+  const m = L.map(el, {scrollWheelZoom:true, zoomAnimation:false}).setView([39.2, -108], 5);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Routes: OSRM'}).addTo(m);
+  maps.push(m); setTimeout(() => m._container && m.invalidateSize(), 60);
+  return m;
+}
+const pinIcon = (color, sel) => L.divIcon({className:'', html:`<div class="pin ${sel ? 'sel2' : ''}" style="background:${esc(color)}"></div>`, iconSize:[sel?32:22, sel?32:22], iconAnchor:[sel?16:11, sel?36:26]});
+const heartIcon = L.divIcon({className:'', html:'<div class="heart">♥</div>', iconSize:[24,24], iconAnchor:[12,12]});
+function fit(m, pts) { if (pts.length === 1) m.setView(pts[0], 11); else if (pts.length) m.fitBounds(pts, {padding:[35,35]}); }
+function addPins(m, locs, {names, onClick, selected, draggable, onMove} = {}) {
+  const marks = {};
+  for (const l of locs.filter(located)) {
+    const mk = L.marker([l.latitude, l.longitude], {icon:pinIcon(cat(l.category_id).color, l.id === selected), draggable, title:l.name}).addTo(m);
+    mk.bindTooltip(esc(l.name), {permanent:!!names, direction:'top', offset:[0,-24]});
+    if (onClick) mk.on('click', () => onClick(l));
+    if (onMove) mk.on('dragend', () => onMove(l, mk));
+    marks[l.id] = mk;
+  }
+  return marks;
+}
+
+// ───────── location editor ─────────
+const catOptions = () => [['', 'Uncategorized'], ...[...list('categories')].sort((a,b) => a.position - b.position || a.name.localeCompare(b.name)).map(c => [c.id, c.name])];
+const rating = () => [['','Not rated'],['1','★'],['2','★★'],['3','★★★'],['4','★★★★'],['5','★★★★★']];
+const choice = (...o) => () => ['', ...o].map(x => [x, x || 'Unknown']);
+const LOC_FIELDS = () => [
+  F('name','Name','text',{required:true, full:true}), F('category_id','Category','select',{options:catOptions}), F('status','Status','select',{options:() => STATUSES, def:'Interested'}),
+  F('priority','Priority','select',{options:() => PRIORITIES, def:'Medium'}), F('favorite','Favorite','checkbox'),
+  F('address','Address','text',{full:true}), F('city','City'), F('state','State'), F('country','Country','text',{def:'USA'}), F('phone','Phone'),
+  F('latitude','Latitude','number',{min:-90,max:90}), F('longitude','Longitude','number',{min:-180,max:180}),
+  F('website','Website','text',{full:true}), F('description','Description','textarea'),
+  F('admission_price','Admission price'), F('visit_minutes','Visit length (minutes)','number',{min:0, step:1}), F('opening_hours','Opening hours','text',{full:true}),
+  F('research_notes','Research notes','textarea'), F('accessibility_notes','Accessibility notes','textarea'), F('parking_info','Parking','textarea'),
+  F('personal_rating','My rating','select',{options:rating}), F('family_rating','Family rating','select',{options:rating}),
+  {heading:'Kid friendliness'},
+  F('age_suitability','Recommended ages'), F('stroller_access','Stroller access','select',{options:choice('Yes','Partial','No')}),
+  F('restrooms','Restrooms','select',{options:choice('Yes','Limited','No')}), F('food_options','Food options'),
+  F('indoor_outdoor','Indoor / outdoor','select',{options:choice('Indoor','Outdoor','Both')}), F('walking','Estimated walking','select',{options:choice('Minimal','Some','A lot')}),
+  F('sensory','Sensory considerations','textarea')
+];
+function openLocation(row, defaults = {}) {
+  openDrawer({
+    title: row ? row.name : 'New place', table:'locations', row, fields:LOC_FIELDS(), defaults:{status:'Interested', priority:'Medium', country:'USA', ...defaults},
+    badge: (k, v) => {
+      const p = row?.provider_data?.fields; if (!['address','website','phone','opening_hours','admission_price','latitude','longitude'].includes(k) || v == null || v === '') return '';
+      return p && String(p[k] ?? '') === String(v) ? '<span class="badge osm">· from OpenStreetMap</span>' : '<span class="badge">· entered by you</span>';
+    },
+    after: async (saved, patch) => {
+      // a typed address with no pin gets looked up
+      if (!located(saved) && (patch.address || patch.city)) { const g = await locate(saved); if (g) { await db.update('locations', saved.id, {latitude:g.lat, longitude:g.lng}); } }
+    },
+    onCreate: r => openLocation(find('locations', r.id)),
+    onDelete: async l => {
+      const paths = list('location_photos').filter(p => p.location_id === l.id && p.storage_path).map(p => p.storage_path);
+      const r = await db.remove('locations', l.id);
+      if (r.ok) { if (paths.length) await sb.storage.from('trip-files').remove(paths); await refresh(); }
+      return r;
+    },
+    extra: row ? locationExtra : null
+  });
+}
+function locationExtra(el, l) {
+  const paint = () => {
+    const tags = list('location_tags').filter(t => t.location_id === l.id);
+    const photos = list('location_photos').filter(p => p.location_id === l.id);
+    const sources = list('location_sources').filter(p => p.location_id === l.id);
+    el.innerHTML = `
+    <div class="section row"><button id="find" class="edit">Find pin from address</button><button id="onmap">Show on map</button>
+      <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([l.name,l.city,l.state].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Ratings and reviews on Google Maps</a></div>
+    <div class="section"><h3>Tags</h3><div class="row">${tags.map(t => `<span class="chip">${esc(find('tags', t.tag_id)?.name)} <button class="link edit" data-untag="${t.id}" aria-label="Remove tag">✕</button></span>`).join('')}</div>
+      <form id="tagf" class="row edit" style="margin-top:8px"><input class="grow" name="t" placeholder="Add a tag" list="taglist"><datalist id="taglist">${list('tags').map(t => `<option value="${esc(t.name)}">`).join('')}</datalist><button>Add tag</button></form></div>
+    <div class="section"><h3>Photos</h3><div class="thumbs">${photos.map(p => `<figure><img alt="${esc(p.caption || l.name)}" ${p.storage_path ? `data-path="${esc(p.storage_path)}"` : `src="${esc(safeUrl(p.external_url))}"`}><figcaption class="small">${esc(p.caption || '')} <button class="link danger edit" data-unphoto="${p.id}">Remove</button></figcaption></figure>`).join('') || '<p class="empty">No photos yet.</p>'}</div>
+      <input type="file" id="photo" class="edit" accept="image/*" multiple></div>
+    <div class="section"><h3>Source links</h3>${sources.map(s => `<div class="item"><span class="grow">${link(s.url, s.title || s.url)}</span><button class="link danger edit" data-unsource="${s.id}">Remove</button></div>`).join('')}
+      <form id="srcf" class="row edit" style="margin-top:8px"><input class="grow" name="title" placeholder="Title"><input class="grow" name="url" placeholder="https://…" required><button>Add link</button></form></div>
+    <div class="section edit"><h3>Add to itinerary</h3><div class="row"><select id="toDay" class="grow">${days().map(d => `<option value="${d.id}">${fdate(d.day_date,{weekday:'short',month:'short',day:'numeric'})} ${esc(d.title || '')}</option>`).join('')}</select><button id="addDay" class="primary">Add stop</button></div></div>`;
+    hydrate(el);
+    $('#onmap', el).onclick = async () => { if (await requestClose()) location.hash = '#map/' + l.id; };
+    $('#find', el).onclick = async () => {
+      await drawer.form.flush();
+      const g = await locate(find('locations', l.id));
+      if (!g) return toast('No match found. Add a street address, or move the pin on the map.');
+      if (!confirm(`Put the pin here?\n\n${g.display}`)) return;
+      const r = await db.update('locations', l.id, {latitude:g.lat, longitude:g.lng});
+      if (r.ok) openLocation(r.value);
+    };
+    $('#tagf', el).onsubmit = async e => {
+      e.preventDefault(); const name = e.target.t.value.trim(); if (!name) return;
+      let tag = list('tags').find(t => t.name.toLowerCase() === name.toLowerCase());
+      if (!tag) { const r = await db.insert('tags', {name}); if (!r.ok) return; tag = r.value; }
+      if (!list('location_tags').some(t => t.location_id === l.id && t.tag_id === tag.id)) await db.insert('location_tags', {location_id:l.id, tag_id:tag.id});
+      paint();
+    };
+    $('#srcf', el).onsubmit = async e => { e.preventDefault(); const f = e.target; if (!safeUrl(f.url.value)) return toast('Use a web link'); if ((await db.insert('location_sources', {location_id:l.id, title:f.title.value || null, url:safeUrl(f.url.value)})).ok) paint(); };
+    $('#photo', el).onchange = async e => { for (const f of e.target.files) await uploadFile(f, 'location_photos', {location_id:l.id}); paint(); };
+    $$('[data-untag]', el).forEach(b => b.onclick = async () => { await db.remove('location_tags', b.dataset.untag); paint(); });
+    $$('[data-unsource]', el).forEach(b => b.onclick = async () => { await db.remove('location_sources', b.dataset.unsource); paint(); });
+    $$('[data-unphoto]', el).forEach(b => b.onclick = async () => { await removeFileRow('location_photos', find('location_photos', b.dataset.unphoto)); paint(); });
+    $('#addDay', el).onclick = async () => { const d = $('#toDay', el).value; if (d && await addStop(d, {location_id:l.id, title:l.name, duration_minutes:find('locations', l.id).visit_minutes})) toast('Added to the itinerary'); };
+  };
+  paint();
+}
+async function addStop(dayId, stop) {
+  const pos = Math.max(0, ...dayStops(dayId).map(s => s.position)) + 1;
+  return (await db.insert('itinerary_stops', {day_id:dayId, position:pos, kind:'location', ...stop})).ok;
+}
+async function locateMissing(btn) {
+  const todo = list('locations').filter(l => !located(l));
+  let ok = 0;
+  for (const [i, l] of todo.entries()) {
+    if (btn?.isConnected) { btn.disabled = true; btn.textContent = `Finding ${i+1} of ${todo.length}…`; }
+    const g = await locate(l);
+    if (g && (await db.update('locations', l.id, {latitude:g.lat, longitude:g.lng})).ok) ok++;
+  }
+  toast(`Placed ${ok} of ${todo.length} pins. Check them; search results can be wrong.`);
+  render();
+}
+
+// ───────── shared bits ─────────
+const stat = (v, l) => `<div class="panel stat"><b>${v}</b><span>${l}</span></div>`;
+const head = (title, actions = '') => `<div class="head"><h1>${title}</h1><div class="row">${actions}</div></div>`;
+const progress = () => { const all = [...list('checklist_items'), ...list('packing_items')]; return all.length ? Math.round(all.filter(i => i.checked).length / all.length * 100) : 0; };
+function totals() {
+  const e = list('expenses');
+  const cost = x => num(x.actual_amount ?? x.estimated_amount);
+  const paidOf = x => x.payment_status === 'Paid' ? cost(x) : num(x.amount_paid);
+  const est = e.reduce((s, x) => s + num(x.estimated_amount), 0), actual = e.reduce((s, x) => s + num(x.actual_amount), 0);
+  return {budget:num(S.trip.budget), est, actual, paid:e.reduce((s, x) => s + paidOf(x), 0), due:e.reduce((s, x) => s + Math.max(cost(x) - paidOf(x), 0), 0), left:num(S.trip.budget) - actual, saved:num(S.trip.saved_amount)};
+}
+
+// ───────── views ─────────
+const V = {};
+V.dashboard = el => {
+  const t = S.trip, T = totals(), locs = list('locations');
+  const n = t.departure_date ? Math.round((dt(t.departure_date) - dt(today())) / 864e5) : null;
+  const upcoming = list('reservations').filter(r => !r.check_in || r.check_in.slice(0,10) >= today()).sort((a,b) => String(a.check_in||'9').localeCompare(String(b.check_in||'9'))).slice(0,5);
+  const recent = [...locs].sort((a,b) => b.created_at.localeCompare(a.created_at)).slice(0,5);
+  el.innerHTML = `<div class="hero">${t.cover_path ? `<img alt="" data-path="${esc(t.cover_path)}">` : `<img alt="Rock formations at Vedauwoo, Wyoming" src="${HERO}" onerror="this.remove()"><span class="credit">Photo: Fredyfish4, Wikimedia Commons</span>`}
+      <div class="row grow"><div><h1>${esc(t.name)}</h1><div>${esc(t.start_location || '')} → ${esc(t.destination || '')}</div><div class="small">${fdate(t.departure_date)} – ${fdate(t.return_date)} · ${esc(t.travelers || '')}</div></div>
+      ${n != null ? `<div class="count">${n > 0 ? n : n === 0 ? 'Today' : '✓'}<small>${n > 0 ? (n === 1 ? 'day to go' : 'days to go') : n === 0 ? 'departure day' : 'departed'}</small></div>` : ''}</div></div>
+    <div class="grid stats" style="margin:14px 0">${stat(locs.length,'Saved places')}${stat(locs.filter(l => l.status === 'Shortlisted').length,'Shortlisted')}${stat(list('itinerary_stops').length,'Itinerary stops')}${stat(money(T.est),'Estimated cost')}${stat(money(T.actual),'Actual spending')}${stat(T.budget ? money(T.left) : '—','Remaining budget')}</div>
+    <div class="grid cols2">
+      <div class="panel"><div class="row between" style="margin-bottom:10px"><h2>Trip map</h2><a href="#map">Open map</a></div><div id="mini" class="map"></div></div>
+      <div class="grid" style="align-content:start">
+        <div class="panel"><div class="row between"><h2>Ready to go</h2><b>${progress()}%</b></div><div class="bar" style="margin-top:9px"><i style="width:${progress()}%"></i></div><a class="small" href="#family">Packing and checklists</a></div>
+        <div class="panel"><h2>Upcoming reservations</h2>${upcoming.map(r => `<div class="item"><span class="grow">${esc(r.name)}<div class="small muted">${esc(r.kind)} ${r.check_in ? '· ' + fstamp(r.check_in) : ''}</div></span><span class="chip">${esc(r.payment_status)}</span></div>`).join('') || '<p class="empty">Nothing booked yet. <a href="#reservations">Add a reservation</a></p>'}</div>
+        <div class="panel"><h2>Recent research</h2>${recent.map(l => `<div class="item click" data-loc="${l.id}"><span class="dot" style="background:${esc(cat(l.category_id).color)}"></span><span class="grow">${esc(l.name)}<div class="small muted">${esc([l.city,l.state].filter(Boolean).join(', '))}</div></span></div>`).join('') || '<p class="empty">No places yet.</p>'}</div>
+      </div></div>`;
+  hydrate(el);
+  const m = makeMap($('#mini', el));
+  addPins(m, locs, {onClick:l => openLocation(l)});
+  fit(m, locs.filter(located).map(l => [l.latitude, l.longitude]));
+  if (locs.some(l => !located(l))) {
+    $('#mini', el).insertAdjacentHTML('afterend', `<div class="row small edit" style="margin-top:8px"><span class="grow muted">${locs.filter(l => !located(l)).length} saved places have no map pin yet.</span><button id="locate">Find them</button></div>`);
+    $('#locate', el).onclick = e => locateMissing(e.target);
+  }
+  $$('[data-loc]', el).forEach(x => x.onclick = () => openLocation(find('locations', x.dataset.loc)));
+};
+
+const TRIP_FIELDS = [F('name','Trip name','text',{required:true, full:true}), F('start_location','Starting location'), F('destination','Destination'),
+  F('departure_date','Departure date','date'), F('return_date','Return date','date'), F('travelers','Travelers','text',{full:true}),
+  F('adults','Adults','number',{min:0, step:1, zero:true}), F('children','Children','number',{min:0, step:1, zero:true}),
+  F('budget','Overall budget ($)','number',{min:0, zero:true}), F('saved_amount','Saved so far ($)','number',{min:0, zero:true}),
+  F('description','Trip description','textarea'), F('preferences','Travel preferences','textarea'), F('general_notes','General notes','textarea')];
+V.trips = el => {
+  const t = S.trip;
+  const card = x => `<div class="panel"><h3>${esc(x.name)}</h3><div class="small muted">${esc(x.destination || '')} · ${fdate(x.departure_date)}</div><div class="row" style="margin-top:9px">
+    ${x.id === t.id ? '<span class="chip">Active</span>' : `<button data-open="${x.id}">Switch to</button>`}<button data-dup="${x.id}">Duplicate</button><button data-arch="${x.id}">${x.archived ? 'Unarchive' : 'Archive'}</button><button class="danger" data-del="${x.id}">Delete</button></div></div>`;
+  el.innerHTML = head('My Trips', '<button class="primary" id="new">New trip</button>') +
+    `<div class="grid cards">${S.trips.filter(x => !x.archived).map(card).join('')}</div>
+     ${S.trips.some(x => x.archived) ? `<h2 style="margin:18px 0 10px">Archived</h2><div class="grid cards">${S.trips.filter(x => x.archived).map(card).join('')}</div>` : ''}
+     <div class="panel" style="margin-top:18px"><div class="row between"><h2>Edit: ${esc(t.name)}</h2><button class="primary edit" id="tsave">Save</button></div>
+     <form class="form" id="tripf" style="margin-top:12px" novalidate>${fieldsHtml(TRIP_FIELDS, t)}</form>
+     <div class="section edit"><h3>Cover photo</h3><input type="file" id="cover" accept="image/*"></div></div>
+     <div class="panel" style="margin-top:14px"><div class="row between"><h2>Notes</h2><button class="edit" id="addnote">Add note</button></div>${list('notes').map(n => `<div class="item click" data-note="${n.id}"><span class="grow"><b>${esc(n.title)}</b><div class="small muted">${esc((n.body || '').slice(0,140))}</div></span></div>`).join('') || '<p class="empty">No notes yet.</p>'}</div>`;
+  const formEl = $('#tripf', el);
+  if (S.role === 'viewer') $$('input,select,textarea', formEl).forEach(x => x.disabled = true);
+  const c = bindForm(formEl, {table:'trips', id:t.id, fields:TRIP_FIELDS, after: async (row, patch) => {
+    $('#tripsel').innerHTML = tripOptions();
+    if ('departure_date' in patch || 'return_date' in patch) await load('itinerary_days');
+  }});
+  const dates = () => { const a = formEl.departure_date.value, b = formEl.return_date.value; formEl.return_date.setCustomValidity(a && b && b < a ? 'Return date is before departure' : ''); };
+  formEl.addEventListener('input', dates, true); formEl.addEventListener('change', dates, true);
+  $('#tsave', el).onclick = () => { TRIP_FIELDS.forEach(f => c.dirty.add(f.k)); c.flush(true); };
+  $('#cover', el).onchange = async e => { if (e.target.files[0] && await uploadFile(e.target.files[0], 'cover')) toast('Cover photo saved'); };
+  $('#new', el).onclick = () => openDrawer({title:'New trip', table:'trips', fields:TRIP_FIELDS, defaults:{adults:2, children:2, created_by:S.user.id}, after: async r => { await loadTrips(); await switchTrip(r.id); }});
+  const noteFields = [F('title','Title','text',{required:true, full:true}), F('body','Note','textarea')];
+  $('#addnote', el).onclick = () => openDrawer({title:'New note', table:'notes', fields:noteFields, defaults:{trip_id:t.id}});
+  $$('[data-note]', el).forEach(x => x.onclick = () => openDrawer({title:'Note', table:'notes', row:find('notes', x.dataset.note), fields:noteFields}));
+  $$('[data-open]', el).forEach(b => b.onclick = () => switchTrip(b.dataset.open));
+  $$('[data-arch]', el).forEach(b => b.onclick = async () => { const x = S.trips.find(r => r.id === b.dataset.arch); await db.update('trips', x.id, {archived:!x.archived}); render(); });
+  $$('[data-dup]', el).forEach(b => b.onclick = async () => {
+    if (!(await flushAll())) return;
+    b.disabled = true; const x = S.trips.find(r => r.id === b.dataset.dup);
+    const r = await Save.run('dup:' + x.id, async () => { const data = must(await sb.rpc('export_trip', {p_trip:x.id})); return must(await sb.rpc('import_trip', {p_data:data, p_name:x.name + ' (copy)'})); });
+    if (r.ok) { await loadTrips(); await switchTrip(r.value.trip_id); toast('Trip duplicated. Uploaded files were not copied.'); } else b.disabled = false;
+  });
+  $$('[data-del]', el).forEach(b => b.onclick = async () => {
+    const x = S.trips.find(r => r.id === b.dataset.del);
+    const typed = prompt(`Delete "${x.name}" and everything in it? This cannot be undone.\n\nType DELETE to confirm.`);
+    if (typed !== 'DELETE') return;
+    const me = must(await sb.from('trip_members').select('role').eq('trip_id', x.id).eq('user_id', S.user.id));
+    if (me[0]?.role !== 'owner') return toast('Only the trip owner can delete it');
+    c.dirty.clear();
+    const files = await sb.storage.from('trip-files').list(x.id, {limit:1000});
+    const paths = (files.data || []).map(f => `${x.id}/${f.name}`);
+    if (paths.length) await sb.storage.from('trip-files').remove(paths);
+    if ((await db.remove('trips', x.id)).ok) { await loadTrips(); if (x.id === t.id) await switchTrip(S.trips[0]?.id); else render(); }
+  });
+};
+
+const mapState = {off:new Set(), names:true, mem:true, routes:true, move:false, add:false};
+V.map = (el, focus) => {
+  const locs = () => list('locations').filter(l => !mapState.off.has(l.category_id || ''));
+  let selected = focus || null;
+  if (selected && find('locations', selected)) mapState.off.delete(find('locations', selected).category_id || '');
+  el.innerHTML = head('Interactive Map', '<button class="primary edit" id="add">Add place</button>') +
+    `<form id="search" class="row edit" style="margin-bottom:10px"><input class="grow" name="q" placeholder="Search a place or address to add it"><button>Search</button></form><div id="hits"></div>
+     <div class="row" style="margin-bottom:10px">${catOptions().filter(([id]) => list('locations').some(l => (l.category_id || '') === id)).map(([id, n]) => `<button class="chip ${mapState.off.has(id) ? '' : 'on'}" data-cat="${id}"><span class="dot" style="background:${esc(cat(id).color)}"></span>${esc(n)}</button>`).join('')}</div>
+     <div class="row small" style="margin-bottom:10px">
+      <label class="row"><input type="checkbox" data-opt="names" ${mapState.names ? 'checked' : ''}> Names</label>
+      <label class="row"><input type="checkbox" data-opt="routes" ${mapState.routes ? 'checked' : ''}> Itinerary route</label>
+      <label class="row"><input type="checkbox" data-opt="mem" ${mapState.mem ? 'checked' : ''}> Family memories ♥</label>
+      <label class="row edit"><input type="checkbox" data-opt="move" ${mapState.move ? 'checked' : ''}> Move pins</label>
+      <label class="row edit"><input type="checkbox" data-opt="add" ${mapState.add ? 'checked' : ''}> Click map to drop a pin</label>
+      <b id="total" class="grow" style="text-align:right"></b></div>
+     <div class="split"><div class="panel list" id="list"></div><div id="bigmap" class="map"></div></div>`;
+  const m = makeMap($('#bigmap', el));
+  let layer = L.layerGroup().addTo(m), marks = {};
+  const paintList = () => {
+    $('#list', el).innerHTML = locs().map(l => `<div class="item click ${l.id === selected ? 'sel' : ''}" data-id="${l.id}"><span class="dot" style="background:${esc(cat(l.category_id).color)}"></span><span class="grow">${esc(l.name)}<div class="small muted">${esc([l.city,l.state].filter(Boolean).join(', '))}${located(l) ? '' : ' · no pin'}</div></span><button class="link" data-edit="${l.id}">Details</button></div>`).join('') || '<p class="empty">No places to show.</p>';
+    $$('[data-id]', el).forEach(x => x.onclick = e => { if (e.target.dataset.edit) return openLocation(find('locations', e.target.dataset.edit)); select(x.dataset.id); });
+  };
+  const select = id => {
+    selected = id; paintPins(); paintList();
+    const l = find('locations', id); if (located(l)) { m.setView([l.latitude, l.longitude], Math.max(m.getZoom(), 12)); marks[id]?.openTooltip(); } else toast('No pin yet. Open Details and use "Find pin from address".');
+  };
+  const paintPins = () => {
+    layer.clearLayers(); const g = L.layerGroup();
+    marks = addPins(g, locs(), {names:mapState.names, selected, draggable:mapState.move, onClick:l => openLocation(l), onMove: async (l, mk) => {
+      const p = mk.getLatLng();
+      if (confirm(`Move "${l.name}" to this spot?`)) await db.update('locations', l.id, {latitude:+p.lat.toFixed(6), longitude:+p.lng.toFixed(6)});
+      paintPins();
+    }});
+    g.addTo(layer);
+    if (mapState.mem) for (const x of list('family_memories').filter(located)) L.marker([x.latitude, x.longitude], {icon:heartIcon}).addTo(layer).bindTooltip(esc(x.title)).on('click', () => openMemory(x));
+  };
+  const paintRoute = async () => {
+    const pts = tripPoints();
+    if (!mapState.routes) return;
+    if (pts.length < 2) { $('#total', el).textContent = 'Add day starts, destinations or stops to see a route'; return; }
+    $('#total', el).textContent = 'Calculating route…';
+    try {
+      const r = await route(pts);
+      if (!m._container || !el.isConnected) return;
+      line = L.polyline(r.line, {color:'#b8943f', weight:5, opacity:.85}).addTo(m);
+      $('#total', el).textContent = `Planned route: ${drive(r)} driving`;
+    } catch (e) { $('#total', el).textContent = 'Driving route unavailable right now'; }
+  };
+  let line = null;
+  paintPins(); paintList(); paintRoute();
+  fit(m, locs().filter(located).map(l => [l.latitude, l.longitude]));
+  if (focus) select(focus);
+  $$('[data-cat]', el).forEach(b => b.onclick = () => { const id = b.dataset.cat; mapState.off.has(id) ? mapState.off.delete(id) : mapState.off.add(id); b.classList.toggle('on'); paintPins(); paintList(); });
+  $$('[data-opt]', el).forEach(c => c.onchange = () => {
+    mapState[c.dataset.opt] = c.checked;
+    if (c.dataset.opt === 'routes') { line?.remove(); line = null; $('#total', el).textContent = ''; paintRoute(); } else paintPins();
+  });
+  m.on('click', e => { if (mapState.add && S.role !== 'viewer') openLocation(null, {latitude:+e.latlng.lat.toFixed(6), longitude:+e.latlng.lng.toFixed(6)}); });
+  $('#add', el).onclick = () => openLocation(null);
+  $('#search', el).onsubmit = async e => {
+    e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return;
+    const box = $('#hits', el); box.innerHTML = '<p class="muted">Searching…</p>';
+    try { showHits(box, (await nominatim(q)).map(fromNominatim)); } catch (err) { box.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+};
+
+// ───────── discover ─────────
+function fromOsm(tags, lat, lon, osmUrl, name, addr) {
+  const address = addr || [[tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' '), tags['addr:postcode']].filter(Boolean).join(', ');
+  return {name, lat, lon, osmUrl, address, city:tags['addr:city'] || '', state:tags['addr:state'] || '',
+    website:tags.website || tags['contact:website'] || '', phone:tags.phone || tags['contact:phone'] || '', hours:tags.opening_hours || '',
+    price:tags.charge || (tags.fee === 'no' ? 'Free (per OpenStreetMap)' : ''), fee:tags.fee === 'yes' ? 'Fee charged (amount not listed)' : '',
+    wiki:tags.wikipedia || '', stars:tags.stars ? `${tags.stars}-star (classification)` : ''};
+}
+function fromNominatim(h) {
+  const a = h.address || {};
+  const name = h.namedetails?.name || h.name || h.display_name.split(',')[0];
+  const x = fromOsm(h.extratags || {}, +h.lat, +h.lon, h.osm_type ? `https://www.openstreetmap.org/${h.osm_type}/${h.osm_id}` : '', name,
+    [a.house_number, a.road].filter(Boolean).join(' '));
+  x.city = a.city || a.town || a.village || a.hamlet || ''; x.state = a.state || ''; x.context = h.display_name;
+  return x;
+}
+function showHits(box, hits) {
+  box.innerHTML = hits.length ? `<div class="grid cards" style="margin-bottom:16px">${hits.map((h, i) => `<div class="panel"><div class="ph" data-ph="${i}"></div><h3>${esc(h.name)}</h3>
+    <div class="small muted">${esc(h.context || [h.address, h.city, h.state].filter(Boolean).join(', ') || 'No address listed')}</div>
+    <div class="small">${h.hours ? `<div>Hours: ${esc(h.hours)}</div>` : ''}${h.phone ? `<div>Phone: ${esc(h.phone)}</div>` : ''}${h.price || h.fee ? `<div>Price: ${esc(h.price || h.fee)}</div>` : ''}${h.stars ? `<div>${esc(h.stars)}</div>` : ''}${h.website ? `<div>${link(h.website, 'Website')}</div>` : ''}</div>
+    <div class="small" style="margin:6px 0"><span class="badge osm">From OpenStreetMap. Confirm before relying on it.</span></div>
+    <div class="row"><button class="primary edit" data-savehit="${i}">Save to library</button><a class="small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([h.name, h.city, h.state].filter(Boolean).join(', '))}">Reviews on Google Maps</a></div></div>`).join('')}</div>` : '<p class="empty">No matches. Try a different name or town.</p>';
+  // photos come from the place's own Wikipedia article, when it has one
+  hits.forEach(async (h, i) => {
+    const [lang, ...title] = h.wiki.split(':'); if (!title.length || !/^[a-z-]+$/.test(lang)) return;
+    try {
+      const j = await (await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.join(':'))}`)).json();
+      if (j.thumbnail?.source) { h.photo = j.thumbnail.source; const slot = $(`[data-ph="${i}"]`, box); if (slot) slot.innerHTML = `<img src="${esc(h.photo)}" alt="${esc(h.name)}" style="width:100%;height:130px;object-fit:cover;border-radius:10px"><div class="badge">Photo via Wikipedia</div>`; }
+    } catch {}
+  });
+  $$('[data-savehit]', box).forEach(b => b.onclick = async () => {
+    b.disabled = true; const h = hits[+b.dataset.savehit];
+    const fields = {address:h.address || null, website:h.website || null, phone:h.phone || null, opening_hours:h.hours || null, admission_price:h.price || null, latitude:h.lat, longitude:h.lon};
+    const catName = box.dataset.cat;
+    const r = await db.insert('locations', {name:h.name, city:h.city || null, state:h.state || null, ...fields, category_id:list('categories').find(c => c.name === catName)?.id || null,
+      provider_data:{provider:'OpenStreetMap', url:h.osmUrl, fetched_at:new Date().toISOString(), fields}});
+    if (!r.ok) { b.disabled = false; return; }
+    if (h.osmUrl) await db.insert('location_sources', {location_id:r.value.id, title:'OpenStreetMap', url:h.osmUrl});
+    if (h.photo) await db.insert('location_photos', {location_id:r.value.id, external_url:h.photo, caption:'Wikipedia'});
+    b.textContent = 'Saved ✓';
+  });
+}
+const KINDS = {
+  'Family attractions':['Kids and family attractions', ['["tourism"~"attraction|theme_park|zoo|aquarium"]','["leisure"="water_park"]']],
+  'Museums':['Museums', ['["tourism"~"museum|gallery"]']],
+  'Restaurants':['Restaurants', ['["amenity"="restaurant"]']],
+  'Historic places':['Historic towns', ['["historic"]']],
+  'Parks':['Nature and national parks', ['["leisure"~"^(park|nature_reserve)$"]','["boundary"="national_park"]']],
+  'Roadside attractions':['Weird and unusual attractions', ['["tourism"~"viewpoint|artwork|attraction"]']],
+  'Activities':['Kids and family attractions', ['["leisure"~"miniature_golf|bowling_alley|horse_riding|swimming_pool|playground"]']],
+  'Hotels':['Hotels', ['["tourism"~"hotel|motel|guest_house"]']],
+  'Local experiences':['Other', ['["amenity"~"theatre|marketplace|planetarium"]','["craft"~"brewery|confectionery|chocolatier"]']]
+};
+let lastDiscover = {near:'', kind:'Family attractions', q:'', hits:null, cat:''};
+V.discover = el => {
+  el.innerHTML = head('Discover') + `<div class="panel"><form id="df" class="form"><label class="f"><span>Near (town or area)</span><input name="near" value="${esc(lastDiscover.near)}" placeholder="Laramie, Wyoming"></label>
+    <label class="f"><span>Looking for</span><select name="kind">${Object.keys(KINDS).map(k => `<option ${k === lastDiscover.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+    <label class="f full"><span>Or search by name (optional)</span><input name="q" value="${esc(lastDiscover.q)}" placeholder="Children's museum, a diner…"></label>
+    <div class="full row"><button class="primary">Search</button><span class="small muted">Results come from OpenStreetMap. Missing details are left blank, never guessed.</span></div></form></div><div id="hits" style="margin-top:16px"></div>`;
+  const box = $('#hits', el);
+  if (lastDiscover.hits) { box.dataset.cat = lastDiscover.cat; showHits(box, lastDiscover.hits); }
+  $('#df', el).onsubmit = async e => {
+    e.preventDefault(); const f = e.target, near = f.near.value.trim(), q = f.q.value.trim(), [catName, filters] = KINDS[f.kind.value];
+    if (!near && !q) return toast('Enter a town or a name');
+    lastDiscover = {near, q, kind:f.kind.value, hits:null, cat:catName}; box.dataset.cat = catName; box.innerHTML = '<p class="muted">Searching…</p>';
+    try {
+      let hits;
+      if (q) hits = (await nominatim([q, near].filter(Boolean).join(', '))).map(fromNominatim);
+      else {
+        const g = await geocode(near); if (!g) throw new Error('Could not find that town');
+        const body = `[out:json][timeout:25];(${filters.map(x => `nwr(around:25000,${g.lat},${g.lng})${x}["name"];`).join('')});out center tags 30;`;
+        const r = await fetch('https://overpass-api.de/api/interpreter', {method:'POST', body:new URLSearchParams({data:body})});
+        if (!r.ok) throw new Error('Place search is busy. Try again in a minute.');
+        hits = (await r.json()).elements.map(x => fromOsm(x.tags, x.lat ?? x.center.lat, x.lon ?? x.center.lon, `https://www.openstreetmap.org/${x.type}/${x.id}`, x.tags.name));
+      }
+      lastDiscover.hits = hits; showHits(box, hits);
+    } catch (err) { box.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+};
+
+// ───────── research library ─────────
+const lib = {q:'', cat:'', status:'', priority:'', tag:'', fav:false, sort:'newest'};
+V.library = el => {
+  const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
+  el.innerHTML = head('Research Library', '<button class="edit" id="cats">Categories</button><button class="edit" id="locate">Find missing pins</button><button class="primary edit" id="add">Add place</button>') +
+    `<div class="filters"><input id="q" type="search" placeholder="Search name, town, notes" value="${esc(lib.q)}">
+    <select data-f="cat">${opt('','All categories',lib.cat)}${catOptions().slice(1).map(([v,t]) => opt(v,t,lib.cat)).join('')}</select>
+    <select data-f="status">${opt('','All statuses',lib.status)}${STATUSES.map(s => opt(s,s,lib.status)).join('')}</select>
+    <select data-f="priority">${opt('','All priorities',lib.priority)}${PRIORITIES.map(s => opt(s,s,lib.priority)).join('')}</select>
+    <select data-f="tag">${opt('','All tags',lib.tag)}${list('tags').map(t => opt(t.id,t.name,lib.tag)).join('')}</select>
+    <select data-f="sort">${[['newest','Newest'],['name','Name'],['city','Town'],['priority','Priority'],['rating','Family rating']].map(([v,t]) => opt(v,t,lib.sort)).join('')}</select>
+    <button class="chip ${lib.fav ? 'on' : ''}" id="fav" style="flex:0">★ Favorites</button></div><div id="grid" class="grid cards"></div>`;
+  const paint = () => {
+    const q = lib.q.toLowerCase();
+    const rows = list('locations').filter(l => (!q || [l.name,l.city,l.state,l.description,l.research_notes,l.address].join(' ').toLowerCase().includes(q))
+      && (!lib.cat || l.category_id === lib.cat) && (!lib.status || l.status === lib.status) && (!lib.priority || l.priority === lib.priority)
+      && (!lib.fav || l.favorite) && (!lib.tag || list('location_tags').some(t => t.location_id === l.id && t.tag_id === lib.tag)));
+    const by = {newest:(a,b) => b.created_at.localeCompare(a.created_at), name:(a,b) => a.name.localeCompare(b.name), city:(a,b) => String(a.city||'~').localeCompare(String(b.city||'~')),
+      priority:(a,b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority), rating:(a,b) => num(b.family_rating) - num(a.family_rating)};
+    rows.sort(by[lib.sort]);
+    $('#grid', el).innerHTML = rows.map(l => { const p = list('location_photos').find(x => x.location_id === l.id); return `<article class="panel card" data-id="${l.id}" tabindex="0">
+      ${p ? `<img alt="" ${p.storage_path ? `data-path="${esc(p.storage_path)}"` : `src="${esc(safeUrl(p.external_url))}"`}>` : ''}<div class="body">
+      <div class="row between"><span class="chip"><span class="dot" style="background:${esc(cat(l.category_id).color)}"></span>${esc(cat(l.category_id).name)}</span><button class="star edit" data-fav="${l.id}" aria-label="Favorite">${l.favorite ? '★' : '☆'}</button></div>
+      <h3>${esc(l.name)}</h3><div class="small muted">${esc([l.city,l.state].filter(Boolean).join(', '))}</div>
+      <div class="row small"><span class="chip">${l.status}</span><span class="muted">${l.priority} priority</span></div>
+      <button class="link small" data-show="${l.id}" style="align-self:flex-start">Show on map</button></div></article>`; }).join('') || '<p class="empty">Nothing matches.</p>';
+    hydrate(el);
+    $$('[data-id]', el).forEach(c => { c.onclick = async e => {
+      if (e.target.dataset.fav) { const l = find('locations', e.target.dataset.fav); await db.update('locations', l.id, {favorite:!l.favorite}); return paint(); }
+      if (e.target.dataset.show) return location.hash = '#map/' + e.target.dataset.show;
+      openLocation(find('locations', c.dataset.id));
+    }; c.onkeydown = e => { if (e.key === 'Enter' && e.target === c) openLocation(find('locations', c.dataset.id)); }; });
+  };
+  paint();
+  $('#q', el).oninput = e => { lib.q = e.target.value; paint(); };
+  $$('[data-f]', el).forEach(s => s.onchange = () => { lib[s.dataset.f] = s.value; paint(); });
+  $('#fav', el).onclick = e => { lib.fav = !lib.fav; e.target.classList.toggle('on', lib.fav); paint(); };
+  $('#add', el).onclick = () => openLocation(null);
+  $('#cats', el).onclick = openCategories;
+  $('#locate', el).onclick = e => locateMissing(e.target);
+};
+function openCategories() {
+  openDrawer({title:'Categories', extra: el => {
+    const paint = () => {
+      el.innerHTML = [...list('categories')].sort((a,b) => a.position - b.position).map(c => `<div class="item"><input type="color" value="${esc(c.color)}" data-color="${c.id}"><input class="grow" value="${esc(c.name)}" data-name="${c.id}"><button class="link danger" data-del="${c.id}">Delete</button></div>`).join('') +
+        `<form class="row" style="margin-top:12px"><input type="color" name="color" value="#1f4534"><input class="grow" name="n" placeholder="New category" required><button class="primary">Add</button></form><p class="small muted">Name and color changes save when you leave the field.</p>`;
+      $$('[data-name]', el).forEach(i => i.onchange = () => i.value.trim() && db.update('categories', i.dataset.name, {name:i.value.trim()}));
+      $$('[data-color]', el).forEach(i => i.onchange = () => db.update('categories', i.dataset.color, {color:i.value}));
+      $$('[data-del]', el).forEach(b => b.onclick = async () => { if (confirm('Delete this category? Its places are kept.')) { await db.remove('categories', b.dataset.del); await load('locations'); paint(); } });
+      $('form', el).onsubmit = async e => { e.preventDefault(); if ((await db.insert('categories', {name:e.target.n.value.trim(), color:e.target.color.value, position:list('categories').length + 1})).ok) paint(); };
+    };
+    paint();
+  }});
+}
+
+// ───────── itinerary ─────────
+let dayId = null;
+const DAY_FIELDS = [F('title','Day title','text',{full:true}), F('start_location','Starting location'), F('destination','Destination'), F('hotel','Hotel / overnight'), F('meals','Meals'), F('notes','Notes','textarea')];
+async function placeDayEnds(row, patch) {
+  const up = {};
+  if ('start_location' in patch) { const g = await geocode(patch.start_location); up.start_lat = g?.lat ?? null; up.start_lng = g?.lng ?? null; }
+  if ('destination' in patch) { const g = await geocode(patch.destination); up.end_lat = g?.lat ?? null; up.end_lng = g?.lng ?? null; }
+  if (Object.keys(up).length) { await db.update('itinerary_days', row.id, up); if ((patch.start_location && !up.start_lat) || (patch.destination && !up.end_lat)) toast('Saved, but that place was not found on the map'); paintDayRoute?.(); }
+}
+let paintDayRoute = null;
+V.itinerary = el => {
+  const ds = days();
+  if (!ds.length) { el.innerHTML = head('Itinerary') + '<div class="panel">Set departure and return dates in <a href="#trips">My Trips</a> to create the days.</div>'; return; }
+  const day = ds.find(d => d.id === dayId) || ds[0]; dayId = day.id;
+  const i = ds.indexOf(day), t = S.trip, outside = t.departure_date && (day.day_date < t.departure_date || day.day_date > t.return_date);
+  const stops = dayStops(day.id);
+  el.innerHTML = head('Itinerary', '<button id="print-btn">Print / PDF</button>') +
+    `<div class="days">${ds.map((d, n) => `<button class="${d.id === day.id ? 'on' : ''}" data-day="${d.id}"><b>Day ${n+1}</b><div class="small">${fdate(d.day_date,{weekday:'short',month:'short',day:'numeric'})}</div></button>`).join('')}</div>
+    ${outside ? '<p class="err">This day is outside the trip dates. It was kept because it has content.</p>' : ''}
+    <div class="grid cols2"><div class="grid" style="align-content:start">
+      <div class="panel"><div class="row between" style="margin-bottom:10px"><h2>${fdate(day.day_date,{weekday:'long',month:'long',day:'numeric'})}</h2><div class="row">${i ? '<button class="edit" id="carry">Start where yesterday ended</button>' : '<button class="edit" id="home">Start from home base</button>'}<button class="primary edit" id="dsv">Save</button></div></div>
+        <form id="dayf" class="form" novalidate>${fieldsHtml(DAY_FIELDS, day)}</form></div>
+      <div class="panel"><h2>Stops</h2><div class="small muted">Drag ⠿ to reorder.</div><div id="stops" class="grid" style="gap:6px;margin:10px 0">${stops.map(s => `<div data-stop="${s.id}"><div class="stop"><span class="handle edit" aria-hidden="true">⠿</span><div class="grow click" data-estop="${s.id}">${s.kind !== 'location' ? `<span class="chip">${s.kind}</span> ` : ''}${esc(s.title)}<div class="small muted">${[s.start_time?.slice(0,5), s.duration_minutes ? hm(s.duration_minutes) : '', s.notes].filter(Boolean).map(esc).join(' · ')}</div></div><button class="link edit" data-up="${s.id}" aria-label="Move up">↑</button><button class="link edit" data-down="${s.id}" aria-label="Move down">↓</button><button class="link danger edit" data-rm="${s.id}">Remove</button></div><div class="leg" data-leg="${s.id}"></div></div>`).join('') || '<p class="empty">No stops yet.</p>'}</div>
+        <div class="row edit"><select id="pick" class="grow"><option value="">Add from research library…</option>${[...list('locations')].filter(l => l.status !== 'Not going').sort((a,b) => a.name.localeCompare(b.name)).map(l => `<option value="${l.id}">${esc(l.name)}${l.city ? ' · ' + esc(l.city) : ''}</option>`).join('')}</select></div>
+        <div class="row edit" style="margin-top:8px"><button data-new="activity">Add activity</button><button data-new="break">Add break</button><button data-new="overnight">Add overnight stay</button></div></div></div>
+    <div class="panel" style="align-self:start"><h2>Day route</h2><p id="dtotal" class="small"></p><div id="daymap" class="map" style="height:440px"></div></div></div>`;
+  const formEl = $('#dayf', el);
+  if (S.role === 'viewer') $$('input,select,textarea', formEl).forEach(x => x.disabled = true);
+  const c = bindForm(formEl, {table:'itinerary_days', id:day.id, fields:DAY_FIELDS, after:placeDayEnds});
+  $('#dsv', el).onclick = () => { DAY_FIELDS.forEach(f => c.dirty.add(f.k)); c.flush(true); };
+  const m = makeMap($('#daymap', el)); let layer = L.layerGroup().addTo(m), token = 0;
+  paintDayRoute = async () => {
+    if (!el.isConnected || !m._container) return;
+    const mine = ++token, d = find('itinerary_days', day.id), pts = dayPoints(d);
+    layer.clearLayers(); $$('[data-leg]', el).forEach(x => x.textContent = '');
+    pts.forEach((p, n) => L.marker([p.lat, p.lng], {icon:pinIcon(n ? '#1f4534' : '#b8943f')}).addTo(layer).bindTooltip(esc(p.label || '')));
+    fit(m, pts.map(p => [p.lat, p.lng]));
+    const missing = dayStops(day.id).filter(s => s.location_id && !located(find('locations', s.location_id))).length;
+    const note = missing ? ` (${missing} stop(s) have no pin and are not included)` : '';
+    if (pts.length < 2) { $('#dtotal', el).textContent = 'Add a start, destination or two located stops to see driving time.' + note; return; }
+    $('#dtotal', el).textContent = 'Calculating route…';
+    try {
+      const r = await route(pts);
+      if (mine !== token || !m._container) return;
+      L.polyline(r.line, {color:'#b8943f', weight:5}).addTo(layer);
+      $('#dtotal', el).innerHTML = `<b>Driving today: ${drive(r)}</b><span class="muted">${esc(note)} · no live traffic</span>`;
+      pts.forEach((p, n) => { if (p.stop && r.legs[n]) { const x = $(`[data-leg="${p.stop}"]`, el); if (x) x.textContent = `↓ ${drive(r.legs[n])} to ${pts[n+1].label || 'next point'}`; } });
+    } catch { $('#dtotal', el).textContent = 'Driving route unavailable right now.' + note; }
+  };
+  paintDayRoute();
+  const go = async id => { if (await flushAll()) { dayId = id; render(); } };
+  $$('[data-day]', el).forEach(b => b.onclick = () => go(b.dataset.day));
+  const setStart = async v => { formEl.start_location.value = v || ''; c.dirty.add('start_location'); await c.flush(true); };
+  if ($('#carry', el)) $('#carry', el).onclick = () => ds[i-1].destination ? setStart(ds[i-1].destination) : toast('Yesterday has no destination yet');
+  if ($('#home', el)) $('#home', el).onclick = () => setStart(t.start_location);
+  const saveOrder = async ids => {
+    await Save.run('order:' + day.id, async () => must(await sb.rpc('reorder_stops', {p_day:day.id, p_ids:ids})));
+    await load('itinerary_stops'); if (await flushAll()) render();
+  };
+  if (S.role !== 'viewer' && stops.length) Sortable.create($('#stops', el), {handle:'.handle', animation:150, onEnd:() => saveOrder($$('[data-stop]', el).map(x => x.dataset.stop))});
+  const nudge = (id, by) => { const ids = stops.map(s => s.id), a = ids.indexOf(id), b = a + by; if (b < 0 || b >= ids.length) return; [ids[a], ids[b]] = [ids[b], ids[a]]; saveOrder(ids); };
+  $$('[data-up]', el).forEach(b => b.onclick = () => nudge(b.dataset.up, -1));
+  $$('[data-down]', el).forEach(b => b.onclick = () => nudge(b.dataset.down, 1));
+  $$('[data-rm]', el).forEach(b => b.onclick = async () => { if ((await flushAll()) && (await db.remove('itinerary_stops', b.dataset.rm)).ok) render(); });
+  $('#pick', el).onchange = async e => { const l = find('locations', e.target.value); if (l && await flushAll() && await addStop(day.id, {location_id:l.id, title:l.name, duration_minutes:l.visit_minutes})) render(); };
+  const stopFields = () => [F('title','Title','text',{required:true, full:true}), F('day_id','Day','select',{options:() => days().map((d,n) => [d.id, `Day ${n+1} · ${fdate(d.day_date)}`])}),
+    F('start_time','Start time','time'), F('duration_minutes','Duration (minutes)','number',{min:0, step:1}), F('notes','Notes','textarea')];
+  $$('[data-new]', el).forEach(b => b.onclick = () => openDrawer({title:'Add ' + b.dataset.new, table:'itinerary_stops', fields:stopFields(),
+    defaults:{trip_id:t.id, day_id:day.id, kind:b.dataset.new, title:{break:'Break', overnight:'Overnight stay', activity:''}[b.dataset.new], position:Math.max(0, ...stops.map(s => s.position)) + 1}}));
+  $$('[data-estop]', el).forEach(x => x.onclick = async () => { if (await flushAll()) openDrawer({title:'Edit stop', table:'itinerary_stops', row:find('itinerary_stops', x.dataset.estop), fields:stopFields(), delLabel:'Remove'}); });
+  $('#print-btn', el).onclick = printItinerary;
+};
+async function printItinerary() {
+  if (!(await flushAll())) return toast('Save your changes first');
+  toast('Preparing printable itinerary…');
+  let html = `<h1>${esc(S.trip.name)}</h1><p>${fdate(S.trip.departure_date)} – ${fdate(S.trip.return_date)} · ${esc(S.trip.travelers || '')}</p>`;
+  for (const [n, d] of days().entries()) {
+    let total = ''; const pts = dayPoints(d);
+    if (pts.length > 1) try { total = 'Driving: ' + drive(await route(pts)); } catch { total = 'Driving: route unavailable'; }
+    html += `<div class="pday"><h2>Day ${n+1}: ${fdate(d.day_date,{weekday:'long',month:'long',day:'numeric'})} ${esc(d.title || '')}</h2>
+      <p>${esc(d.start_location || '')}${d.destination ? ' → ' + esc(d.destination) : ''}<br>${total}</p><ol>${dayStops(d.id).map(s => { const l = s.location_id && find('locations', s.location_id); return `<li>${s.start_time ? esc(s.start_time.slice(0,5)) + ' ' : ''}<b>${esc(s.title)}</b>${s.duration_minutes ? ` (${hm(s.duration_minutes)})` : ''}${l ? `<br>${esc([l.address,l.city,l.state,l.phone].filter(Boolean).join(', '))}` : ''}${s.notes ? `<br>${esc(s.notes)}` : ''}</li>`; }).join('')}</ol>
+      ${d.hotel ? `<p><b>Hotel:</b> ${esc(d.hotel)}</p>` : ''}${d.meals ? `<p><b>Meals:</b> ${esc(d.meals)}</p>` : ''}${d.notes ? `<p><b>Notes:</b> ${esc(d.notes)}</p>` : ''}</div>`;
+  }
+  $('#print').innerHTML = html; setTimeout(() => window.print(), 100);
+}
+
+// ───────── budget ─────────
+const EXP_FIELDS = () => [F('description','Description','text',{required:true, full:true}), F('category','Category','select',{options:() => BUDGET_CATS, def:'Other'}),
+  F('payment_status','Payment status','select',{options:() => ['Unpaid','Partially paid','Paid'], def:'Unpaid'}), F('estimated_amount','Estimated ($)','number',{zero:true, min:0}), F('actual_amount','Actual ($)','number',{min:0}),
+  F('amount_paid','Paid so far ($, if partial)','number',{zero:true, min:0}), F('payment_date','Payment date','date'),
+  F('reservation_id','Related reservation','select',{options:() => [['','None'], ...list('reservations').map(r => [r.id, r.name])], full:true}), F('notes','Notes','textarea')];
+V.budget = el => {
+  const T = totals(), e = list('expenses');
+  const by = BUDGET_CATS.map((c, i) => ({c, color:CAT_COLORS[i], est:e.filter(x => x.category === c).reduce((s,x) => s + num(x.estimated_amount), 0), act:e.filter(x => x.category === c).reduce((s,x) => s + num(x.actual_amount), 0)})).filter(x => x.est || x.act);
+  const sum = by.reduce((s,x) => s + (x.est || x.act), 0); let off = 25;
+  const donut = sum ? `<svg viewBox="0 0 42 42" width="190" height="190" role="img" aria-label="Budget by category">${by.map(x => { const p = (x.est || x.act) / sum * 100; const c = `<circle r="15.9155" cx="21" cy="21" fill="none" stroke="${x.color}" stroke-width="6" stroke-dasharray="${p} ${100-p}" stroke-dashoffset="${off}"><title>${x.c}</title></circle>`; off -= p; return c; }).join('')}</svg>` : '';
+  const max = Math.max(1, ...by.map(x => Math.max(x.est, x.act)));
+  const over = Math.max(T.actual, T.est) - T.budget, items = e.filter(x => x.actual_amount != null && num(x.actual_amount) > num(x.estimated_amount));
+  const pct = T.budget ? Math.min(100, Math.round(T.saved / T.budget * 100)) : 0;
+  el.innerHTML = head('Budget', '<button id="csv">Export CSV</button><button class="primary edit" id="add">Add expense</button>') +
+    `<div class="grid stats">${stat(money(T.budget),'Original budget')}${stat(money(T.est),'Total estimated')}${stat(money(T.actual),'Total actual')}${stat(money(T.paid),'Already paid')}${stat(money(T.due),'Still to pay')}${stat(T.budget ? money(T.left) : '—','Budget remaining')}</div>
+    ${T.budget && over > 0 ? `<p class="err"><b>Over budget by ${money(over)}</b></p>` : ''}${items.length ? `<p class="small err">Over estimate: ${items.map(x => `${esc(x.description)} (+${money(x.actual_amount - x.estimated_amount)})`).join(', ')}</p>` : ''}
+    <div class="grid cols2" style="margin-top:14px">
+      <div class="panel"><h2>Breakdown</h2>${sum ? `<div class="row" style="align-items:center;gap:22px;margin-top:10px">${donut}<div class="grow" style="min-width:220px">${by.map(x => `<div style="margin-bottom:9px"><div class="row between small"><span><span class="dot" style="background:${x.color}"></span> ${x.c}</span><span>${money(x.est)} est · ${money(x.act)} actual</span></div><div class="bar"><i style="width:${x.est/max*100}%;background:${x.color}"></i></div><div class="bar" style="height:4px;margin-top:2px"><i style="width:${x.act/max*100}%;background:var(--forest)"></i></div></div>`).join('')}</div></div>` : '<p class="empty">Add an expense to see the breakdown.</p>'}</div>
+      <div class="panel" style="align-self:start"><h2>Savings progress</h2><p><b>${money(T.saved)}</b> of ${money(T.budget)} (${pct}%)</p><div class="bar"><i style="width:${pct}%"></i></div>
+        <form id="bf" class="form" style="margin-top:14px" novalidate>${fieldsHtml(TRIP_FIELDS.filter(f => ['budget','saved_amount'].includes(f.k)), S.trip)}</form><button class="primary edit" id="bsave" style="margin-top:10px">Save</button></div></div>
+    <div class="panel scroll" style="margin-top:14px"><h2>Expenses</h2><table class="table"><thead><tr><th>Item</th><th>Category</th><th>Estimated</th><th>Actual</th><th>Status</th></tr></thead><tbody>
+    ${e.map(x => `<tr class="click" data-id="${x.id}"><td>${esc(x.description)}<div class="small muted">${esc(find('reservations', x.reservation_id)?.name || '')}</div></td><td>${esc(x.category)}</td><td>${money(x.estimated_amount)}</td><td>${x.actual_amount == null ? '—' : money(x.actual_amount)}</td><td><span class="chip">${x.payment_status}</span></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No expenses yet.</td></tr>'}</tbody></table></div>`;
+  const fields = TRIP_FIELDS.filter(f => ['budget','saved_amount'].includes(f.k));
+  if (S.role === 'viewer') $$('#bf input', el).forEach(x => x.disabled = true);
+  const c = bindForm($('#bf', el), {table:'trips', id:S.trip.id, fields});
+  $('#bsave', el).onclick = async () => { fields.forEach(f => c.dirty.add(f.k)); if (await c.flush(true)) render(); };
+  $('#add', el).onclick = async () => { if (await flushAll()) openDrawer({title:'New expense', table:'expenses', fields:EXP_FIELDS(), defaults:{trip_id:S.trip.id, category:'Other', payment_status:'Unpaid'}}); };
+  $$('[data-id]', el).forEach(r => r.onclick = async () => { if (await flushAll()) openDrawer({title:'Expense', table:'expenses', row:find('expenses', r.dataset.id), fields:EXP_FIELDS()}); });
+  $('#csv', el).onclick = () => csv('expenses', list('expenses').map(x => ({...x, reservation:find('reservations', x.reservation_id)?.name})), ['description','category','estimated_amount','actual_amount','payment_status','amount_paid','payment_date','reservation','notes']);
+};
+
+// ───────── reservations ─────────
+const RES_FIELDS = () => [F('name','Hotel or business name','text',{required:true, full:true}), F('kind','Type','select',{options:() => ['Hotel','Restaurant','Activity','Tickets','Rental vehicle','Other'], def:'Hotel'}),
+  F('payment_status','Payment status','select',{options:() => ['Unpaid','Deposit paid','Paid','Refunded'], def:'Unpaid'}), F('address','Address','text',{full:true}),
+  F('check_in','Check-in / start','datetime'), F('check_out','Check-out / end','datetime'), F('confirmation_number','Confirmation number'), F('website','Reservation website'),
+  F('total_cost','Total cost ($)','number',{zero:true, min:0}), F('deposit','Deposit ($)','number',{zero:true, min:0}), F('payment_deadline','Payment deadline','date'), F('cancellation_deadline','Cancellation deadline','date'),
+  F('notes','Notes','textarea')];
+function openReservation(row) {
+  openDrawer({title:row ? row.name : 'New reservation', table:'reservations', row, fields:RES_FIELDS(), defaults:{trip_id:S.trip.id, kind:'Hotel', payment_status:'Unpaid'},
+    onCreate: r => openReservation(find('reservations', r.id)),
+    onDelete: async r => {
+      const paths = list('attachments').filter(a => a.reservation_id === r.id).map(a => a.storage_path);
+      const res = await db.remove('reservations', r.id);
+      if (res.ok) { if (paths.length) await sb.storage.from('trip-files').remove(paths); await refresh(); }
+      return res;
+    },
+    extra: row ? (el, r) => {
+      const linked = list('expenses').some(x => x.reservation_id === r.id);
+      el.innerHTML = `<div class="section row">${linked ? '<span class="chip">In the budget</span>' : '<button id="tobudget" class="edit">Add to budget</button>'}<span>Remaining balance: <b id="bal">${money(find('reservations', r.id).remaining_balance)}</b></span></div><div id="files"></div>`;
+      attachBox($('#files', el), 'reservation_id', r.id);
+      if (!linked) $('#tobudget', el).onclick = async e => {
+        e.target.disabled = true; if (!(await drawer.form.flush(true))) return;
+        const x = find('reservations', r.id);
+        const res = await db.insert('expenses', {reservation_id:x.id, description:x.name, category:{Hotel:'Hotels', Restaurant:'Food', Activity:'Attractions', Tickets:'Tickets', 'Rental vehicle':'Rental car'}[x.kind] || 'Other',
+          estimated_amount:x.total_cost, actual_amount:x.payment_status === 'Paid' ? x.total_cost : null, payment_status:x.payment_status === 'Paid' ? 'Paid' : x.payment_status === 'Deposit paid' ? 'Partially paid' : 'Unpaid', amount_paid:x.payment_status === 'Deposit paid' ? x.deposit : 0});
+        if (res.ok) e.target.textContent = 'Added ✓';
+      };
+    } : null});
+}
+V.reservations = el => {
+  const rows = [...list('reservations')].sort((a,b) => String(a.check_in || '9').localeCompare(String(b.check_in || '9')));
+  el.innerHTML = head('Hotels &amp; Reservations', '<button class="primary edit" id="add">Add reservation</button>') +
+    `<div class="grid cards">${rows.map(r => `<article class="panel click" data-id="${r.id}"><div class="row between"><span class="chip">${r.kind}</span><span class="chip">${r.payment_status}</span></div><h3 style="margin:8px 0">${esc(r.name)}</h3>
+      <div class="small">${r.check_in ? fstamp(r.check_in) : 'No date'}${r.check_out ? ' → ' + fstamp(r.check_out) : ''}</div><div class="small muted">${esc(r.address || '')}</div>
+      <div class="small">${r.confirmation_number ? 'Confirmation: ' + esc(r.confirmation_number) : ''}</div><div class="small">${money(r.total_cost)} total · ${money(r.remaining_balance)} due</div>
+      ${r.cancellation_deadline ? `<div class="small err">Cancel by ${fdate(r.cancellation_deadline)}</div>` : ''}${r.payment_deadline && r.remaining_balance > 0 ? `<div class="small err">Pay by ${fdate(r.payment_deadline)}</div>` : ''}${r.website ? `<div class="small">${link(r.website, 'Reservation website')}</div>` : ''}</article>`).join('') || '<div class="panel">No reservations yet.</div>'}</div>`;
+  $('#add', el).onclick = () => openReservation(null);
+  $$('[data-id]', el).forEach(c => c.onclick = e => { if (e.target.tagName !== 'A') openReservation(find('reservations', c.dataset.id)); });
+};
+
+// ───────── family center ─────────
+let famTab = 'packing';
+V.family = el => {
+  el.innerHTML = head('Family Travel Center') + `<div class="row" style="margin-bottom:12px">${[['packing','Packing lists'],['checklist','Checklists'],['kids','Child-friendly info']].map(([k,t]) => `<button class="chip ${famTab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}<span class="grow"></span><span class="small muted">${progress()}% ready</span></div><div id="fam"></div>`;
+  $$('[data-tab]', el).forEach(b => b.onclick = () => { famTab = b.dataset.tab; render(); });
+  const box = $('#fam', el);
+  if (famTab === 'kids') {
+    const rows = list('locations').filter(l => l.status !== 'Not going').sort((a,b) => STATUSES.indexOf(b.status) - STATUSES.indexOf(a.status) || a.name.localeCompare(b.name));
+    box.innerHTML = `<div class="panel scroll"><table class="table"><thead><tr><th>Place</th><th>Ages</th><th>Stroller</th><th>Restrooms</th><th>Food</th><th>In/out</th><th>Walking</th><th>Sensory</th></tr></thead><tbody>${rows.map(l => `<tr class="click" data-loc="${l.id}"><td>${esc(l.name)}<div class="small muted">${l.status}</div></td>${['age_suitability','stroller_access','restrooms','food_options','indoor_outdoor','walking','sensory'].map(k => `<td>${esc(l[k] || '—')}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="small muted">Tap a place to fill in its details. Nothing here is filled in automatically.</p></div>`;
+    $$('[data-loc]', box).forEach(r => r.onclick = () => openLocation(find('locations', r.dataset.loc)));
+    return;
+  }
+  const [lt, it, fk] = famTab === 'packing' ? ['packing_lists','packing_items','list_id'] : ['checklists','checklist_items','checklist_id'];
+  const lists = [...list(lt)].sort((a,b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+  box.innerHTML = `<div class="grid cards">${lists.map(l => { const items = list(it).filter(x => x[fk] === l.id).sort((a,b) => a.position - b.position || a.created_at.localeCompare(b.created_at)); const done = items.filter(x => x.checked).length;
+    return `<div class="panel" style="align-self:start"><div class="row"><input class="grow" data-rename="${l.id}" value="${esc(l.name)}" aria-label="List name" style="border-color:transparent;background:transparent;font:600 17px Fraunces,serif;padding-left:0"><span class="small muted">${done}/${items.length}</span><button class="link danger edit" data-dlist="${l.id}" aria-label="Delete list">✕</button></div>
+      <div class="bar"><i style="width:${items.length ? done/items.length*100 : 0}%"></i></div>
+      ${items.map(x => `<div class="item"><input type="checkbox" data-check="${x.id}" ${x.checked ? 'checked' : ''} id="c${x.id}"><label class="grow" for="c${x.id}" style="${x.checked ? 'text-decoration:line-through;color:var(--muted)' : ''}">${esc(x.label)}${x.quantity > 1 ? ` × ${x.quantity}` : ''}</label><button class="link edit" data-ditem="${x.id}" aria-label="Delete item">✕</button></div>`).join('')}
+      <form class="row edit" data-add="${l.id}" style="margin-top:8px"><input class="grow" name="label" placeholder="Add item" required>${famTab === 'packing' ? '<input name="qty" type="number" min="1" value="1" style="width:62px" aria-label="Quantity">' : ''}<button>Add</button></form></div>`; }).join('')}</div>
+    <form id="newlist" class="row edit" style="margin-top:14px;max-width:420px"><input class="grow" name="n" placeholder="New list name" required><button class="primary">Create list</button></form>`;
+  if (S.role === 'viewer') $$('[data-check],[data-rename]', box).forEach(x => x.disabled = true);
+  $$('[data-check]', box).forEach(c => c.onchange = async () => { const r = await db.update(it, c.dataset.check, {checked:c.checked}); if (r.ok) render(); });
+  $$('[data-rename]', box).forEach(i => i.onchange = () => i.value.trim() && db.update(lt, i.dataset.rename, {name:i.value.trim()}));
+  $$('[data-ditem]', box).forEach(b => b.onclick = async () => { if ((await db.remove(it, b.dataset.ditem)).ok) render(); });
+  $$('[data-dlist]', box).forEach(b => b.onclick = async () => { if (confirm('Delete this list and its items?') && (await db.remove(lt, b.dataset.dlist)).ok) { await load(it); render(); } });
+  $$('[data-add]', box).forEach(f => f.onsubmit = async e => {
+    e.preventDefault(); const id = f.dataset.add, label = f.label.value.trim(); if (!label) return;
+    const row = {[fk]:id, label, position:list(it).filter(x => x[fk] === id).length + 1}; if (famTab === 'packing') row.quantity = Math.max(1, +f.qty.value || 1);
+    if ((await db.insert(it, row)).ok) { render(); $(`[data-add="${id}"] input`)?.focus(); }
+  });
+  $('#newlist', box).onsubmit = async e => { e.preventDefault(); if ((await db.insert(lt, {name:e.target.n.value.trim(), position:list(lt).length + 1})).ok) render(); };
+};
+
+// ───────── memories ─────────
+const MEM_FIELDS = () => [F('title','Title','text',{required:true, full:true}), F('kind','Type','select',{options:() => ['Family memory','Personal story','Important family location','For the children','Special note'], def:'Family memory'}),
+  F('who','Who it is about'), F('when_text','When (any wording)'), F('location_id','Saved place','select',{options:() => [['','None'], ...list('locations').map(l => [l.id, l.name])]}),
+  F('story','Story or note','textarea'), F('address','Address or place name','text',{full:true}), F('latitude','Latitude','number',{min:-90,max:90}), F('longitude','Longitude','number',{min:-180,max:180})];
+function openMemory(row) {
+  openDrawer({title:row ? row.title : 'New memory', table:'family_memories', row, fields:MEM_FIELDS(), defaults:{trip_id:S.trip.id, kind:'Family memory'},
+    after: async (saved, patch) => {
+      if (located(saved)) return;
+      const l = saved.location_id && find('locations', saved.location_id);
+      const g = located(l) ? {lat:l.latitude, lng:l.longitude} : patch.address ? await geocode(patch.address) : null;
+      if (g) await db.update('family_memories', saved.id, {latitude:g.lat, longitude:g.lng});
+    },
+    onCreate: r => openMemory(find('family_memories', r.id)),
+    onDelete: async m => {
+      const paths = list('attachments').filter(a => a.memory_id === m.id).map(a => a.storage_path);
+      const r = await db.remove('family_memories', m.id);
+      if (r.ok) { if (paths.length) await sb.storage.from('trip-files').remove(paths); await refresh(); }
+      return r;
+    },
+    extra: row ? (el, m) => attachBox(el, 'memory_id', m.id) : null});
+}
+V.memories = el => {
+  el.innerHTML = head('Family Notes &amp; Memories', '<button class="primary edit" id="add">Add memory</button>') +
+    `<div class="grid cards" style="margin-bottom:14px">${list('family_memories').map(m => { const p = list('attachments').find(a => a.memory_id === m.id && a.mime_type?.startsWith('image/')); return `<article class="panel card" data-id="${m.id}">${p ? `<img alt="" data-path="${esc(p.storage_path)}">` : ''}<div class="body"><span class="chip" style="align-self:flex-start">${m.kind}</span><h3>${esc(m.title)}</h3><div class="small muted">${esc([m.who, m.when_text, m.address].filter(Boolean).join(' · '))}</div><div class="small">${esc((m.story || '').slice(0,200))}</div></div></article>`; }).join('') || '<div class="panel">Record stories, family places and the things you want the kids to experience.</div>'}</div>
+    <div class="panel"><h2>Memory map</h2><div id="memmap" class="map" style="margin-top:10px"></div></div>`;
+  hydrate(el);
+  const m = makeMap($('#memmap', el)), pts = list('family_memories').filter(located);
+  pts.forEach(x => L.marker([x.latitude, x.longitude], {icon:heartIcon}).addTo(m).bindTooltip(esc(x.title)).on('click', () => openMemory(x)));
+  fit(m, pts.map(x => [x.latitude, x.longitude]));
+  $('#add', el).onclick = () => openMemory(null);
+  $$('[data-id]', el).forEach(c => c.onclick = () => openMemory(find('family_memories', c.dataset.id)));
+};
+
+// ───────── export, import, settings ─────────
+function download(name, text, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const slug = () => S.trip.name.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'trip';
+function csv(name, rows, cols) {
+  const cell = v => { let s = v == null ? '' : String(v); if (/^[=+@\t\r]|^-(?!\d)/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  download(`${slug()}-${name}.csv`, '\ufeff' + [cols.join(','), ...rows.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n'), 'text/csv');
+}
+const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+async function exportTrip(withFiles) {
+  if (!(await flushAll())) return toast('Save your changes first');
+  try {
+    const data = must(await sb.rpc('export_trip', {p_trip:S.trip.id}));
+    if (withFiles) {
+      data.files = {};
+      const paths = [data.trip.cover_path, ...data.attachments.map(a => a.storage_path), ...data.location_photos.map(p => p.storage_path)].filter(Boolean);
+      for (const p of paths) { toast('Backing up files…'); data.files[p] = await toB64(must(await sb.storage.from('trip-files').download(p))); }
+    }
+    download(`${slug()}-${today()}.json`, JSON.stringify(data, null, 1), 'application/json');
+    toast('Backup downloaded');
+  } catch (e) { toast('Export failed: ' + e.message); }
+}
+async function importTrip(file) {
+  let data; try { data = JSON.parse(await file.text()); } catch { return toast('That file is not valid JSON'); }
+  const files = data.files || {}; delete data.files;
+  const r = await Save.run('import:' + uid(), async () => must(await sb.rpc('import_trip', {p_data:data, p_name:(data.trip?.name || 'Trip') + ' (imported)'})));
+  if (!r.ok) return;
+  const {trip_id, id_map} = r.value; await loadTrips(); await switchTrip(trip_id);
+  let missed = 0;
+  const restore = async (old) => {
+    if (!files[old]) { missed++; return null; }
+    const blob = await (await fetch(files[old])).blob(), path = `${trip_id}/${old.split('/').pop()}`;
+    const u = await Save.run('file:' + path, async () => must(await sb.storage.from('trip-files').upload(path, blob, {upsert:true, contentType:blob.type})));
+    return u.ok ? path : null;
+  };
+  for (const a of data.attachments || []) { const p = await restore(a.storage_path); if (p) await db.insert('attachments', {file_name:a.file_name, mime_type:a.mime_type, storage_path:p, reservation_id:id_map[a.reservation_id] || null, memory_id:id_map[a.memory_id] || null}); }
+  for (const x of (data.location_photos || []).filter(x => x.storage_path)) { const p = await restore(x.storage_path); if (p) await db.insert('location_photos', {location_id:id_map[x.location_id], caption:x.caption, storage_path:p}); }
+  if (data.trip.cover_path) { const p = await restore(data.trip.cover_path); if (p) await db.update('trips', trip_id, {cover_path:p}); }
+  render(); toast(missed ? `Imported. ${missed} uploaded file(s) were not in that backup.` : 'Trip imported');
+}
+V.settings = el => {
+  const owner = S.role === 'owner', me = S.profiles.find(p => p.id === S.user.id);
+  el.innerHTML = head('Settings') + `<div class="grid cols2"><div class="grid" style="align-content:start">
+    <div class="panel"><h2>Family access to “${esc(S.trip.name)}”</h2>${list('trip_members').map(m => { const p = S.profiles.find(p => p.id === m.user_id) || {}; return `<div class="item"><span class="grow">${esc(p.display_name || '')}<div class="small muted">${esc(p.email || '')}</div></span>${owner && m.user_id !== S.user.id ? `<select data-role="${m.id}" style="width:auto">${['owner','editor','viewer'].map(r => `<option ${r === m.role ? 'selected' : ''}>${r}</option>`).join('')}</select><button class="link danger" data-unmember="${m.id}">Remove</button>` : `<span class="chip">${m.role}</span>`}</div>`; }).join('')}
+      ${owner ? `<form id="invite" class="row" style="margin-top:10px"><input class="grow" type="email" name="email" placeholder="Family member's account email" required><select name="role" style="width:auto"><option value="editor">editor</option><option value="viewer">viewer</option><option value="owner">owner</option></select><button class="primary">Add</button></form><p class="small muted">Create their account first (README, step 3). Access is per trip.</p>` : ''}</div>
+    <div class="panel"><h2>Your account</h2><p class="small muted">${esc(S.user.email)}</p><form id="me" class="row"><input class="grow" name="n" value="${esc(me?.display_name || '')}" placeholder="Display name" required><button>Save name</button></form>
+      <form id="pw" class="row" style="margin-top:8px"><input class="grow" type="password" name="p" minlength="8" placeholder="New password" required autocomplete="new-password"><button>Change password</button></form>
+      <button id="out" style="margin-top:12px">Sign out</button></div></div>
+    <div class="grid" style="align-content:start"><div class="panel"><h2>Backup and export</h2><div class="row" style="margin-top:8px"><button id="ex">Export trip (data)</button><button id="exf" class="primary">Full backup with files</button><button id="exl">Places CSV</button><button id="exe">Expenses CSV</button><button id="pdf">Printable itinerary</button></div>
+      <h3 style="margin-top:16px">Import a backup</h3><p class="small muted">Creates a new trip. Nothing is overwritten.</p><input type="file" id="imp" accept=".json,application/json"></div>
+    <div class="panel"><h2>Services</h2><p class="small">Database, login and files: Supabase.<br>Map and place search: OpenStreetMap (Nominatim, Overpass).<br>Driving routes: OSRM public server.<br>None of the map services need an API key.</p></div></div></div>`;
+  $$('[data-role]', el).forEach(s => s.onchange = async () => { await db.update('trip_members', s.dataset.role, {role:s.value}); render(); });
+  $$('[data-unmember]', el).forEach(b => b.onclick = async () => { if (confirm('Remove their access to this trip?') && (await db.remove('trip_members', b.dataset.unmember)).ok) render(); });
+  if ($('#invite', el)) $('#invite', el).onsubmit = async e => {
+    e.preventDefault(); const f = e.target;
+    const res = await sb.rpc('add_member', {p_trip:S.trip.id, p_email:f.email.value, p_role:f.role.value});
+    if (res.error) return toast(res.error.message);
+    await refresh(); toast('Access added');
+  };
+  $('#me', el).onsubmit = async e => { e.preventDefault(); const r = await db.update('users', S.user.id, {display_name:e.target.n.value.trim()}); if (r.ok) { Object.assign(me, r.value); render(); } };
+  $('#pw', el).onsubmit = async e => { e.preventDefault(); const {error} = await sb.auth.updateUser({password:e.target.p.value}); toast(error ? error.message : 'Password changed'); e.target.reset(); };
+  $('#out', el).onclick = async () => { if (!(await flushAll()) && !confirm('Some changes are not saved. Sign out anyway?')) return; await sb.auth.signOut(); Save.failed.clear(); forms.clear(); location.hash = ''; location.reload(); };
+  $('#ex', el).onclick = () => exportTrip(false); $('#exf', el).onclick = () => exportTrip(true);
+  $('#exl', el).onclick = () => csv('places', list('locations').map(l => ({...l, category:cat(l.category_id).name})), ['name','category','status','priority','favorite','address','city','state','country','latitude','longitude','website','phone','admission_price','opening_hours','visit_minutes','age_suitability','description','research_notes','personal_rating','family_rating']);
+  $('#exe', el).onclick = () => csv('expenses', list('expenses'), ['description','category','estimated_amount','actual_amount','payment_status','amount_paid','payment_date','notes']);
+  $('#pdf', el).onclick = printItinerary;
+  $('#imp', el).onchange = e => e.target.files[0] && importTrip(e.target.files[0]);
+};
+
+// ───────── loading, routing, auth ─────────
+const NAV = [['dashboard','Dashboard'],['trips','My Trips'],['map','Interactive Map'],['discover','Discover'],['library','Research Library'],['itinerary','Itinerary'],['budget','Budget'],['reservations','Hotels & Reservations'],['family','Family Travel Center'],['memories','Memories'],['settings','Settings']];
+const tripOptions = () => S.trips.filter(t => !t.archived || t.id === S.trip?.id).map(t => `<option value="${t.id}" ${t.id === S.trip?.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+async function load(table) { const rows = must(await sb.from(table).select('*').eq('trip_id', S.trip.id).order('created_at').order('id')); S.d[table] = rows; }
+async function loadAll() {
+  const id = S.trip.id;
+  const results = await Promise.all(TABLES.map(t => sb.from(t).select('*').eq('trip_id', id).order('created_at').order('id').then(must)));
+  if (S.trip?.id !== id) return;
+  TABLES.forEach((t, i) => S.d[t] = results[i]);
+  S.profiles = must(await sb.from('users').select('*'));
+  S.role = list('trip_members').find(m => m.user_id === S.user.id)?.role || 'viewer';
+  document.body.classList.toggle('viewer', S.role === 'viewer');
+}
+async function loadTrips() { S.trips = must(await sb.from('trips').select('*').order('departure_date').order('created_at')); if (S.trip) S.trip = S.trips.find(t => t.id === S.trip.id) || S.trip; }
+async function refresh() {
+  await loadTrips();
+  if (!S.trips.some(t => t.id === S.trip?.id)) return switchTrip(S.trips[0]?.id);
+  await loadAll(); render();
+}
+async function switchTrip(id) {
+  if (!(await flushAll()) && !confirm('Some changes are not saved. Switch trips anyway?')) { $('#tripsel').value = S.trip.id; return; }
+  forms.clear(); Save.failed.clear(); Save.paint(); closeDrawer(true);
+  if (!id) return welcome();
+  S.trip = S.trips.find(t => t.id === id); dayId = null; S.d = {}; lastDiscover.hits = null; mapState.off.clear(); Object.assign(lib, {cat:'', tag:''});
+  try { localStorage.setItem('rthq-last-trip', id); } catch {}   // convenience only: which trip to open
+  await loadAll(); render();
+}
+function render() {
+  if (!S.trip) return;
+  const [view, arg] = location.hash.slice(1).split('/');
+  const name = V[view] ? view : 'dashboard';
+  maps.forEach(m => { m.stop(); m.remove(); }); maps = []; paintDayRoute = null;
+  forms.forEach(c => { if (c !== drawer?.form) c.destroy(); });
+  $('#tripsel').innerHTML = tripOptions();
+  $('#nav').innerHTML = NAV.map(([k,t]) => `<a href="#${k}" class="${k === name ? 'on' : ''}">${esc(t)}</a>`).join('');
+  const old = $('#view'), el = old.cloneNode(false); old.replaceWith(el);
+  V[name](el, arg);
+  document.title = NAV.find(n => n[0] === name)[1] + ' · Road Trip HQ';
+}
+let lastHash = location.hash, reverting = false;
+window.addEventListener('hashchange', async () => {
+  if (reverting) { reverting = false; return; }
+  const wanted = location.hash;
+  const ok = (await flushAll()) || confirm('Some changes are not saved. Leave this page and discard them?');
+  if (!ok) { reverting = true; history.back(); return; }
+  if (hasDirty() || Save.failed.size) { Save.failed.clear(); Save.paint(); }
+  lastHash = wanted; closeDrawer(true); $('#side').classList.remove('open'); window.scrollTo(0,0); render();
+});
+// pick up changes made on other devices when you come back to this one
+let syncing = false;
+async function sync() {
+  if (syncing || !S.trip || document.hidden || drawer || hasDirty() || Save.unsafe || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+  if (/^#(discover|map)/.test(location.hash)) return;
+  syncing = true;
+  try {
+    const snap = () => JSON.stringify([S.trips, S.d]);
+    const before = snap(); await loadTrips();
+    if (!S.trips.some(t => t.id === S.trip.id)) await switchTrip(S.trips[0]?.id);
+    else { await loadAll(); if (before !== snap() && !drawer && !hasDirty()) { const y = scrollY; render(); scrollTo(0, y); } }
+  } catch (e) { console.warn('sync', e); } finally { syncing = false; }
+}
+window.addEventListener('focus', sync);
+document.addEventListener('visibilitychange', sync);
+setInterval(sync, 30000);
+
+function welcome() {
+  S.trip = null; $('#app').hidden = true;
+  const a = $('#auth'); a.hidden = false;
+  a.innerHTML = `<div class="auth panel"><h1>No trips yet</h1><p class="muted">If a family member shared a trip with ${esc(S.user.email)}, ask them to add you, then check again.</p>
+    <button class="primary" id="seed">Create the Wyoming 2027 trip</button><button id="blank">Start a blank trip</button><button id="again">Check again</button><button class="link" id="out">Sign out</button><p class="err" id="werr"></p></div>`;
+  const go = fn => async () => { try { const id = await fn(); await loadTrips(); showApp(); await switchTrip(id); } catch (e) { $('#werr').textContent = 'Not saved: ' + e.message; } };
+  $('#seed').onclick = go(async () => must(await sb.rpc('seed_starter_trip')));
+  $('#blank').onclick = go(async () => must(await sb.from('trips').insert({name:'My new trip', created_by:S.user.id}).select().single()).id);
+  $('#again').onclick = () => location.reload();
+  $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+}
+const showApp = () => { $('#auth').hidden = true; $('#app').hidden = false; };
+function signIn(message) {
+  $('#app').hidden = true; const a = $('#auth'); a.hidden = false;
+  a.innerHTML = `<div class="auth panel"><h1>Road Trip HQ</h1><p class="muted">Family sign-in</p>
+    <form class="grid" style="gap:10px"><label class="f"><span>Email</span><input type="email" name="email" required autocomplete="email"></label><label class="f"><span>Password</span><input type="password" name="password" minlength="8" required autocomplete="current-password"></label>
+    <button class="primary">Sign in</button><button type="button" id="up" class="link">Create an account</button></form><p class="err" id="aerr">${esc(message || '')}</p></div>`;
+  const f = $('form', a), say = m => $('#aerr').textContent = m;
+  const creds = () => ({email:f.email.value.trim(), password:f.password.value});
+  f.onsubmit = async e => { e.preventDefault(); say(''); const {data, error} = await sb.auth.signInWithPassword(creds()); if (error) return say(error.message); start(data.session); };
+  $('#up').onclick = async () => { if (!f.reportValidity()) return; const {data, error} = await sb.auth.signUp(creds()); if (error) return say(error.message); if (data.session) start(data.session); else say('Check your email to confirm the account, then sign in.'); };
+}
+let started = false;
+async function start(session) {
+  S.user = session.user; started = true;
+  try {
+    await loadTrips();
+    if (!S.trips.length && must(await sb.rpc('is_fresh_install'))) { must(await sb.rpc('seed_starter_trip')); await loadTrips(); }
+    if (!S.trips.length) return welcome();
+    let last; try { last = localStorage.getItem('rthq-last-trip'); } catch {}
+    showApp(); S.trip = S.trips.find(t => t.id === last) || S.trips.find(t => !t.archived) || S.trips[0];
+    await loadAll(); render();
+  } catch (e) {
+    console.error(e); $('#app').hidden = true; const a = $('#auth'); a.hidden = false;
+    a.innerHTML = `<div class="auth panel"><h1>Could not load your trips</h1><p class="err">${esc(e.message)}</p><p class="small muted">Check your connection, that schema.sql has been run, and that the Supabase project is not paused.</p><button class="primary" onclick="location.reload()">Try again</button></div>`;
+  }
+}
+$('#retry').onclick = async () => { await Save.retry(); for (const c of forms) if (c.dirty.size && !c.isNew) await c.flush(); };
+$('#menu').onclick = () => $('#side').classList.toggle('open');
+$('#tripsel').onchange = e => switchTrip(e.target.value);
+$('#shade').onclick = requestClose;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') requestClose(); });
+
+(async () => {
+  const cfg = window.RTHQ_CONFIG || {};
+  if (!cfg.SUPABASE_URL || /YOUR-/.test(cfg.SUPABASE_URL + cfg.SUPABASE_ANON_KEY)) {
+    $('#auth').hidden = false; $('#auth').innerHTML = '<div class="auth panel"><h1>Almost there</h1><p>Add your Supabase project URL and anon key to <b>config.js</b>. See README.md.</p></div>'; return;
+  }
+  if (!window.supabase || !window.L) { $('#auth').hidden = false; $('#auth').innerHTML = '<div class="auth panel">Could not load app libraries. Check your connection and reload.</div>'; return; }
+  sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && started) { started = false; setTimeout(() => signIn('You were signed out. Please sign in again.'), 0); } });
+  const {data} = await sb.auth.getSession();
+  data.session ? start(data.session) : signIn();
+})();
+</script>
+</body>
+</html>
