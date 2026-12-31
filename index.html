@@ -424,7 +424,9 @@ async function locate(l) {
   for (const q of [[l.name, l.city, l.state].filter(Boolean).join(', '), l.address && fullAddress(l)]) {
     if (!q) continue; const g = await geocode(q); if (g) return g;
   }
-  return null;
+  // last resort: the town itself, flagged as approximate
+  const g = l.city && await geocode([l.city, l.state].filter(Boolean).join(', '));
+  return g ? {...g, approx:true} : null;
 }
 const routeCache = new Map();
 async function route(points) {
@@ -441,7 +443,18 @@ const hm = m => { m = Math.round(m); return m >= 60 ? `${Math.floor(m/60)} h ${m
 const drive = r => `${r.miles.toFixed(0)} mi · ${hm(r.mins)}`;
 
 const located = r => r && r.latitude != null && r.longitude != null;
+function lastPointBefore(day) {
+  const prev = days().filter(d => d.day_date < day.day_date).reverse();
+  for (const d of prev) { const own = ownPoints(d); if (own.length) return own[own.length - 1]; }
+  return home && home.trip === S.trip.id ? {lat:home.lat, lng:home.lng, label:home.label} : null;
+}
 function dayPoints(day) {
+  const own = ownPoints(day);
+  if (!own.length || day.start_lat != null) return own;
+  const from = lastPointBefore(day);
+  return from ? [{lat:from.lat, lng:from.lng, label:from.label}, ...own] : own;
+}
+function ownPoints(day) {
   const pts = [];
   if (day.start_lat != null) pts.push({lat:day.start_lat, lng:day.start_lng, label:day.start_location});
   for (const s of dayStops(day.id)) { const l = s.location_id && find('locations', s.location_id); if (located(l)) pts.push({lat:l.latitude, lng:l.longitude, label:s.title, stop:s.id}); }
@@ -457,7 +470,7 @@ let maps = [];
 function makeMap(el) {
   const m = L.map(el, {scrollWheelZoom:true, zoomAnimation:false}).setView([39.2, -108], 5);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Routes: OSRM'}).addTo(m);
-  maps.push(m); setTimeout(() => m._container && m.invalidateSize(), 60);
+  maps.push(m); setTimeout(() => m._mapPane && m.invalidateSize(), 60);
   return m;
 }
 const pinIcon = (color, sel) => L.divIcon({className:'', html:`<div class="pin ${sel ? 'sel2' : ''}" style="background:${esc(color)}"></div>`, iconSize:[sel?32:22, sel?32:22], iconAnchor:[sel?16:11, sel?36:26]});
@@ -473,6 +486,54 @@ function addPins(m, locs, {names, onClick, selected, draggable, onMove} = {}) {
     marks[l.id] = mk;
   }
   return marks;
+}
+
+// ───────── price guide: planning estimates, looked up Dec 2026. A price you type always wins. ─────────
+const PRICES = [
+  {m:/explora/i, adult:11, child:8, url:'https://www.explora.us/visitor-information/'},
+  {m:/natural history/i, adult:14, child:12, note:'child uses the youth rate, not confirmed', url:'https://nmnaturalhistory.org/'},
+  {m:/biopark/i, adult:19.5, child:11, note:'zoo only, non-resident', url:'https://www.cabq.gov/culturalservices/biopark/tickets'},
+  {m:/cheyenne mountain zoo/i, adult:[24.75,39.75], child:[19.75,34.75], note:'price changes by date', url:'https://www.pikes-peak.com/attractions/cheyenne-mountain-zoo/'},
+  {m:/ghost town museum/i, adult:9.5, child:5.5, note:'ages 6-16; 5 and under free', url:'https://ghosttownmuseum.com/faq/'},
+  {m:/museum of discovery/i, adult:15.5, child:12.75, url:'https://whichmuseum.com/museum/fort-collins-museum-of-discovery-11762/tickets-prices'},
+  {m:/el rancho/i, flat:[105,175], unit:'per night', note:'booking-site rates, before tax', url:'https://www.hotelscombined.com/Hotel/El_Rancho_Hotel_Gallup.htm'},
+  {m:/^vedauwoo/i, flat:[5,5], unit:'per car, day use', url:'https://www.visitlaramie.org/things-to-do/outdoors-and-recreation/hiking/vedauwoo/'}
+];
+// rough family-of-four ranges by category, used only when nothing better is known
+const TYPICAL = {'Kids and family attractions':[30,80],'Museums':[30,60],'Dinosaurs and science':[30,60],'Zoos and animals':[60,150],'Old West and cowboy history':[20,50],
+  'Historic towns':[0,0],'Ghost towns':[0,20],'Route 66':[0,25],'Nature and national parks':[0,35],'Scenic viewpoints':[0,0],'Trains and railroads':[0,60],
+  'Weird and unusual attractions':[0,25],'Restaurants':[50,90],'Hotels':[110,200],'Rest stops':[0,0]};
+const span = (a, b) => a === b ? (a ? '$' + Math.round(a) : 'Free') : `$${Math.round(a)}–${Math.round(b)}`;
+function priceFor(l) {
+  if (!l) return null;
+  const family = [num(S.trip.adults), num(S.trip.children)];
+  if (l.admission_price) {
+    const hotel = cat(l.category_id).name === 'Hotels';
+    return {label:l.admission_price, mid:null, source:'entered for this place', hotel};
+  }
+  const g = PRICES.find(x => x.m.test(l.name));
+  if (g) {
+    const pair = v => Array.isArray(v) ? v : [v, v];
+    const [lo, hi] = g.flat || [0, 1].map(i => pair(g.adult)[i] * family[0] + pair(g.child)[i] * family[1]);
+    return {label:span(lo, hi) + (g.flat ? ' ' + g.unit : ' for your family'), mid:(lo + hi) / 2, source:'price guide, Dec 2026' + (g.note ? ': ' + g.note : ''), url:g.url, hotel:g.unit === 'per night'};
+  }
+  const name = cat(l.category_id).name, t = TYPICAL[name];
+  if (!t) return null;
+  return {label:(t[1] ? 'about ' : 'usually ') + span(...t) + (name === 'Hotels' ? ' per night' : ''), mid:(t[0] + t[1]) / 2, source:'typical for this kind of place, not a quote', hotel:name === 'Hotels'};
+}
+const priceLine = l => { const p = priceFor(l); return p ? `<div class="small"><b>${esc(p.label)}</b> <span class="muted">· ${esc(p.source)}</span></div>` : ''; };
+
+const ASSUME = {mpg:22, gas:3.35, hotel:150, food:45};
+const SETTINGS = 'Estimate settings';
+const settingsNote = () => list('notes').find(n => n.title === SETTINGS);
+function assumptions() { let v = {}; try { v = JSON.parse(settingsNote()?.body || '{}'); } catch {} return {...ASSUME, nights:Math.max(0, days().length - 1), ...v}; }
+const stopCost = s => { const p = s.location_id && priceFor(find('locations', s.location_id)); return p && !p.hotel && p.mid != null ? p.mid : 0; };
+function estimates(miles) {
+  const a = assumptions(), people = num(S.trip.adults) + num(S.trip.children);
+  return [['Gas', a.mpg ? miles / a.mpg * a.gas : 0, 'Gas', `${Math.round(miles)} mi`],
+    ['Hotels', a.nights * a.hotel, 'Hotels', `${a.nights} nights`],
+    ['Food', days().length * people * a.food, 'Food', `${days().length} days, ${people} people`],
+    ['Attractions', list('itinerary_stops').reduce((t, x) => t + stopCost(x), 0), 'Attractions', 'itinerary stops with a known or typical price']];
 }
 
 // ───────── location editor ─────────
@@ -520,7 +581,8 @@ function locationExtra(el, l) {
     const tags = list('location_tags').filter(t => t.location_id === l.id);
     const photos = list('location_photos').filter(p => p.location_id === l.id);
     const sources = list('location_sources').filter(p => p.location_id === l.id);
-    el.innerHTML = `
+    const price = priceFor(find('locations', l.id));
+    el.innerHTML = `${price ? `<div class="section">${priceLine(find('locations', l.id))}${price.url ? `<div class="small">${link(price.url, 'Where this came from')}</div>` : ''}</div>` : ''}
     <div class="section row"><button id="find" class="edit">Find pin from address</button><button id="onmap">Show on map</button>
       <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([l.name,l.city,l.state].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Ratings and reviews on Google Maps</a></div>
     <div class="section"><h3>Tags</h3><div class="row">${tags.map(t => `<span class="chip">${esc(find('tags', t.tag_id)?.name)} <button class="link edit" data-untag="${t.id}" aria-label="Remove tag">✕</button></span>`).join('')}</div>
@@ -559,6 +621,28 @@ function locationExtra(el, l) {
 async function addStop(dayId, stop) {
   const pos = Math.max(0, ...dayStops(dayId).map(s => s.position)) + 1;
   return (await db.insert('itinerary_stops', {day_id:dayId, position:pos, kind:'location', ...stop})).ok;
+}
+const triedPins = new Set();
+let pinning = false, home = null;
+async function ensurePins(locs) {
+  if (pinning || S.role === 'viewer') return;
+  const todo = locs.filter(l => l && !located(l) && !triedPins.has(l.id));
+  const needHome = !home && S.trip.start_location && !triedPins.has('home' + S.trip.start_location);
+  const ends = days().flatMap(d => [['start_location','start_lat','start_lng',d], ['destination','end_lat','end_lng',d]])
+    .filter(([t, lat, , d]) => d[t] && d[lat] == null && !triedPins.has(d.id + t + d[t]));
+  if (!todo.length && !needHome && !ends.length) return;
+  pinning = true;
+  const trip = S.trip.id, approx = []; let changed = false;
+  try {
+    if (needHome) { triedPins.add('home' + S.trip.start_location); const g = await geocode(S.trip.start_location); if (g) { home = {...g, trip, label:S.trip.start_location}; changed = true; } }
+    for (const [t, lat, lng, d] of ends) { triedPins.add(d.id + t + d[t]); const g = await geocode(d[t]); if (S.trip.id !== trip) return; if (g && (await db.update('itinerary_days', d.id, {[lat]:g.lat, [lng]:g.lng})).ok) changed = true; }
+    for (const l of todo) {
+      triedPins.add(l.id); const g = await locate(l); if (S.trip.id !== trip) return;
+      if (g && (await db.update('locations', l.id, {latitude:g.lat, longitude:g.lng})).ok) { changed = true; if (g.approx) approx.push(l.name); }
+    }
+  } finally { pinning = false; }
+  if (approx.length) toast('Pinned to town centre, check these: ' + approx.join(', '));
+  if (changed && !drawer && !hasDirty() && !$('.sortable-chosen') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { const y = scrollY; render(); scrollTo(0, y); }
 }
 async function locateMissing(btn) {
   const todo = list('locations').filter(l => !located(l));
@@ -610,6 +694,7 @@ V.dashboard = el => {
     $('#mini', el).insertAdjacentHTML('afterend', `<div class="row small edit" style="margin-top:8px"><span class="grow muted">${locs.filter(l => !located(l)).length} saved places have no map pin yet.</span><button id="locate">Find them</button></div>`);
     $('#locate', el).onclick = e => locateMissing(e.target);
   }
+  ensurePins(locs);
   $$('[data-loc]', el).forEach(x => x.onclick = () => openLocation(find('locations', x.dataset.loc)));
 };
 
@@ -628,7 +713,7 @@ V.trips = el => {
      <div class="panel" style="margin-top:18px"><div class="row between"><h2>Edit: ${esc(t.name)}</h2><button class="primary edit" id="tsave">Save</button></div>
      <form class="form" id="tripf" style="margin-top:12px" novalidate>${fieldsHtml(TRIP_FIELDS, t)}</form>
      <div class="section edit"><h3>Cover photo</h3><input type="file" id="cover" accept="image/*"></div></div>
-     <div class="panel" style="margin-top:14px"><div class="row between"><h2>Notes</h2><button class="edit" id="addnote">Add note</button></div>${list('notes').map(n => `<div class="item click" data-note="${n.id}"><span class="grow"><b>${esc(n.title)}</b><div class="small muted">${esc((n.body || '').slice(0,140))}</div></span></div>`).join('') || '<p class="empty">No notes yet.</p>'}</div>`;
+     <div class="panel" style="margin-top:14px"><div class="row between"><h2>Notes</h2><button class="edit" id="addnote">Add note</button></div>${list('notes').filter(n => n.title !== SETTINGS).map(n => `<div class="item click" data-note="${n.id}"><span class="grow"><b>${esc(n.title)}</b><div class="small muted">${esc((n.body || '').slice(0,140))}</div></span></div>`).join('') || '<p class="empty">No notes yet.</p>'}</div>`;
   const formEl = $('#tripf', el);
   if (S.role === 'viewer') $$('input,select,textarea', formEl).forEach(x => x.disabled = true);
   const c = bindForm(formEl, {table:'trips', id:t.id, fields:TRIP_FIELDS, after: async (row, patch) => {
@@ -708,7 +793,7 @@ V.map = (el, focus) => {
     $('#total', el).textContent = 'Calculating route…';
     try {
       const r = await route(pts);
-      if (!m._container || !el.isConnected) return;
+      if (!m._mapPane || !el.isConnected) return;
       line = L.polyline(r.line, {color:'#b8943f', weight:5, opacity:.85}).addTo(m);
       $('#total', el).textContent = `Planned route: ${drive(r)} driving`;
     } catch (e) { $('#total', el).textContent = 'Driving route unavailable right now'; }
@@ -835,7 +920,7 @@ V.library = el => {
       ${p ? `<img alt="" ${p.storage_path ? `data-path="${esc(p.storage_path)}"` : `src="${esc(safeUrl(p.external_url))}"`}>` : ''}<div class="body">
       <div class="row between"><span class="chip"><span class="dot" style="background:${esc(cat(l.category_id).color)}"></span>${esc(cat(l.category_id).name)}</span><button class="star edit" data-fav="${l.id}" aria-label="Favorite">${l.favorite ? '★' : '☆'}</button></div>
       <h3>${esc(l.name)}</h3><div class="small muted">${esc([l.city,l.state].filter(Boolean).join(', '))}</div>
-      <div class="row small"><span class="chip">${l.status}</span><span class="muted">${l.priority} priority</span></div>
+      ${priceLine(l)}<div class="row small"><span class="chip">${l.status}</span><span class="muted">${l.priority} priority</span></div>
       <button class="link small" data-show="${l.id}" style="align-self:flex-start">Show on map</button></div></article>`; }).join('') || '<p class="empty">Nothing matches.</p>';
     hydrate(el);
     $$('[data-id]', el).forEach(c => { c.onclick = async e => {
@@ -883,12 +968,14 @@ V.itinerary = el => {
   const i = ds.indexOf(day), t = S.trip, outside = t.departure_date && (day.day_date < t.departure_date || day.day_date > t.return_date);
   const stops = dayStops(day.id);
   el.innerHTML = head('Itinerary', '<button id="print-btn">Print / PDF</button>') +
-    `<div class="days">${ds.map((d, n) => `<button class="${d.id === day.id ? 'on' : ''}" data-day="${d.id}"><b>Day ${n+1}</b><div class="small">${fdate(d.day_date,{weekday:'short',month:'short',day:'numeric'})}</div></button>`).join('')}</div>
+    `<div class="panel" style="margin-bottom:14px"><div class="row between"><h2>Trip at a glance</h2><b id="gtotal">Calculating…</b></div>
+      <div class="grid cols2" style="margin-top:10px"><div id="allmap" class="map"></div><div class="scroll" style="max-height:340px;overflow:auto"><table class="table"><thead><tr><th>Day</th><th>Route</th><th>Miles</th><th>Drive</th></tr></thead><tbody id="glance"></tbody></table></div></div></div>
+    <div class="days">${ds.map((d, n) => `<button class="${d.id === day.id ? 'on' : ''}" data-day="${d.id}"><b>Day ${n+1}</b><div class="small">${fdate(d.day_date,{weekday:'short',month:'short',day:'numeric'})}</div><div class="small" data-mi="${d.id}"></div></button>`).join('')}</div>
     ${outside ? '<p class="err">This day is outside the trip dates. It was kept because it has content.</p>' : ''}
     <div class="grid cols2"><div class="grid" style="align-content:start">
       <div class="panel"><div class="row between" style="margin-bottom:10px"><h2>${fdate(day.day_date,{weekday:'long',month:'long',day:'numeric'})}</h2><div class="row">${i ? '<button class="edit" id="carry">Start where yesterday ended</button>' : '<button class="edit" id="home">Start from home base</button>'}<button class="primary edit" id="dsv">Save</button></div></div>
         <form id="dayf" class="form" novalidate>${fieldsHtml(DAY_FIELDS, day)}</form></div>
-      <div class="panel"><h2>Stops</h2><div class="small muted">Drag ⠿ to reorder.</div><div id="stops" class="grid" style="gap:6px;margin:10px 0">${stops.map(s => `<div data-stop="${s.id}"><div class="stop"><span class="handle edit" aria-hidden="true">⠿</span><div class="grow click" data-estop="${s.id}">${s.kind !== 'location' ? `<span class="chip">${s.kind}</span> ` : ''}${esc(s.title)}<div class="small muted">${[s.start_time?.slice(0,5), s.duration_minutes ? hm(s.duration_minutes) : '', s.notes].filter(Boolean).map(esc).join(' · ')}</div></div><button class="link edit" data-up="${s.id}" aria-label="Move up">↑</button><button class="link edit" data-down="${s.id}" aria-label="Move down">↓</button><button class="link danger edit" data-rm="${s.id}">Remove</button></div><div class="leg" data-leg="${s.id}"></div></div>`).join('') || '<p class="empty">No stops yet.</p>'}</div>
+      <div class="panel"><h2>Stops</h2><div class="small muted">Drag ⠿ to reorder.</div><div id="stops" class="grid" style="gap:6px;margin:10px 0">${stops.map(s => `<div data-stop="${s.id}"><div class="stop"><span class="handle edit" aria-hidden="true">⠿</span><div class="grow click" data-estop="${s.id}">${s.kind !== 'location' ? `<span class="chip">${s.kind}</span> ` : ''}${esc(s.title)}<div class="small muted">${[s.start_time?.slice(0,5), s.duration_minutes ? hm(s.duration_minutes) : '', s.notes].filter(Boolean).map(esc).join(' · ')}</div>${s.location_id ? priceLine(find('locations', s.location_id)) : ''}</div><button class="link edit" data-up="${s.id}" aria-label="Move up">↑</button><button class="link edit" data-down="${s.id}" aria-label="Move down">↓</button><button class="link danger edit" data-rm="${s.id}">Remove</button></div><div class="leg" data-leg="${s.id}"></div></div>`).join('') || '<p class="empty">No stops yet.</p>'}</div>
         <div class="row edit"><select id="pick" class="grow"><option value="">Add from research library…</option>${[...list('locations')].filter(l => l.status !== 'Not going').sort((a,b) => a.name.localeCompare(b.name)).map(l => `<option value="${l.id}">${esc(l.name)}${l.city ? ' · ' + esc(l.city) : ''}</option>`).join('')}</select></div>
         <div class="row edit" style="margin-top:8px"><button data-new="activity">Add activity</button><button data-new="break">Add break</button><button data-new="overnight">Add overnight stay</button></div></div></div>
     <div class="panel" style="align-self:start"><h2>Day route</h2><p id="dtotal" class="small"></p><div id="daymap" class="map" style="height:440px"></div></div></div>`;
@@ -898,7 +985,7 @@ V.itinerary = el => {
   $('#dsv', el).onclick = () => { DAY_FIELDS.forEach(f => c.dirty.add(f.k)); c.flush(true); };
   const m = makeMap($('#daymap', el)); let layer = L.layerGroup().addTo(m), token = 0;
   paintDayRoute = async () => {
-    if (!el.isConnected || !m._container) return;
+    if (!el.isConnected || !m._mapPane) return;
     const mine = ++token, d = find('itinerary_days', day.id), pts = dayPoints(d);
     layer.clearLayers(); $$('[data-leg]', el).forEach(x => x.textContent = '');
     pts.forEach((p, n) => L.marker([p.lat, p.lng], {icon:pinIcon(n ? '#1f4534' : '#b8943f')}).addTo(layer).bindTooltip(esc(p.label || '')));
@@ -909,13 +996,15 @@ V.itinerary = el => {
     $('#dtotal', el).textContent = 'Calculating route…';
     try {
       const r = await route(pts);
-      if (mine !== token || !m._container) return;
+      if (mine !== token || !m._mapPane) return;
       L.polyline(r.line, {color:'#b8943f', weight:5}).addTo(layer);
       $('#dtotal', el).innerHTML = `<b>Driving today: ${drive(r)}</b><span class="muted">${esc(note)} · no live traffic</span>`;
       pts.forEach((p, n) => { if (p.stop && r.legs[n]) { const x = $(`[data-leg="${p.stop}"]`, el); if (x) x.textContent = `↓ ${drive(r.legs[n])} to ${pts[n+1].label || 'next point'}`; } });
     } catch { $('#dtotal', el).textContent = 'Driving route unavailable right now.' + note; }
   };
   paintDayRoute();
+  paintGlance(el, id => go(id));
+  ensurePins(list('itinerary_stops').map(s => s.location_id && find('locations', s.location_id)));
   const go = async id => { if (await flushAll()) { dayId = id; render(); } };
   $$('[data-day]', el).forEach(b => b.onclick = () => go(b.dataset.day));
   const setStart = async v => { formEl.start_location.value = v || ''; c.dirty.add('start_location'); await c.flush(true); };
@@ -938,6 +1027,28 @@ V.itinerary = el => {
   $$('[data-estop]', el).forEach(x => x.onclick = async () => { if (await flushAll()) openDrawer({title:'Edit stop', table:'itinerary_stops', row:find('itinerary_stops', x.dataset.estop), fields:stopFields(), delLabel:'Remove'}); });
   $('#print-btn', el).onclick = printItinerary;
 };
+async function paintGlance(el, open) {
+  const m = makeMap($('#allmap', el)), ds = days(), all = [];
+  const short = v => String(v || '').split(',')[0];
+  $('#glance', el).innerHTML = ds.map((d, n) => { const pts = dayPoints(d);
+    return `<tr class="click" data-g="${d.id}"><td><b>${n+1}</b><div class="small muted">${fdate(d.day_date,{month:'short',day:'numeric'})}</div></td><td class="small">${pts.length > 1 ? esc(short(pts[0].label)) + ' → ' + esc(short(pts[pts.length-1].label)) : '<span class="muted">No driving planned</span>'}<div class="muted">${dayStops(d.id).length} stop(s)</div></td><td data-gm="${d.id}">—</td><td data-gt="${d.id}">—</td></tr>`; }).join('');
+  $$('[data-g]', el).forEach(r => r.onclick = () => open(r.dataset.g));
+  for (const d of ds) for (const p of dayPoints(d)) all.push(p);
+  all.forEach(p => L.circleMarker([p.lat, p.lng], {radius:6, color:'#1f4534', fillOpacity:.9}).addTo(m).bindTooltip(esc(p.label || '')));
+  fit(m, all.map(p => [p.lat, p.lng]));
+  let miles = 0, mins = 0, failed = 0;
+  for (const d of ds) {
+    const pts = dayPoints(d); if (pts.length < 2) continue;
+    try {
+      const r = await route(pts); if (!el.isConnected || !m._mapPane) return;
+      miles += r.miles; mins += r.mins; L.polyline(r.line, {color:'#b8943f', weight:4}).addTo(m);
+      $(`[data-gm="${d.id}"]`, el).textContent = Math.round(r.miles); $(`[data-gt="${d.id}"]`, el).textContent = hm(r.mins);
+      $(`[data-mi="${d.id}"]`, el).textContent = `${Math.round(r.miles)} mi`;
+    } catch { failed++; }
+  }
+  if (!el.isConnected) return;
+  $('#gtotal', el).textContent = miles ? `${Math.round(miles)} miles · ${hm(mins)} driving${failed ? ` (${failed} day(s) unavailable)` : ''}` : failed ? 'Routes unavailable right now' : 'Add stops to see miles and drive time';
+}
 async function printItinerary() {
   if (!(await flushAll())) return toast('Save your changes first');
   toast('Preparing printable itinerary…');
@@ -972,12 +1083,38 @@ V.budget = el => {
       <div class="panel"><h2>Breakdown</h2>${sum ? `<div class="row" style="align-items:center;gap:22px;margin-top:10px">${donut}<div class="grow" style="min-width:220px">${by.map(x => `<div style="margin-bottom:9px"><div class="row between small"><span><span class="dot" style="background:${x.color}"></span> ${x.c}</span><span>${money(x.est)} est · ${money(x.act)} actual</span></div><div class="bar"><i style="width:${x.est/max*100}%;background:${x.color}"></i></div><div class="bar" style="height:4px;margin-top:2px"><i style="width:${x.act/max*100}%;background:var(--forest)"></i></div></div>`).join('')}</div></div>` : '<p class="empty">Add an expense to see the breakdown.</p>'}</div>
       <div class="panel" style="align-self:start"><h2>Savings progress</h2><p><b>${money(T.saved)}</b> of ${money(T.budget)} (${pct}%)</p><div class="bar"><i style="width:${pct}%"></i></div>
         <form id="bf" class="form" style="margin-top:14px" novalidate>${fieldsHtml(TRIP_FIELDS.filter(f => ['budget','saved_amount'].includes(f.k)), S.trip)}</form><button class="primary edit" id="bsave" style="margin-top:10px">Save</button></div></div>
+    <div class="panel" style="margin-top:14px"><h2>Trip cost estimate</h2><p class="small muted">Rough planning numbers. Change any of them.</p>
+      <form id="af" class="row">${[['mpg','Miles per gallon'],['gas','Gas $/gallon'],['nights','Hotel nights'],['hotel','Hotel $/night'],['food','Food $/person/day']].map(([k,t]) => `<label class="f" style="width:130px"><span>${t}</span><input type="number" step="any" min="0" name="${k}" value="${assumptions()[k]}"></label>`).join('')}</form>
+      <div id="est" style="margin-top:8px"></div><button class="primary edit" id="useest">Put these in my budget</button></div>
     <div class="panel scroll" style="margin-top:14px"><h2>Expenses</h2><table class="table"><thead><tr><th>Item</th><th>Category</th><th>Estimated</th><th>Actual</th><th>Status</th></tr></thead><tbody>
     ${e.map(x => `<tr class="click" data-id="${x.id}"><td>${esc(x.description)}<div class="small muted">${esc(find('reservations', x.reservation_id)?.name || '')}</div></td><td>${esc(x.category)}</td><td>${money(x.estimated_amount)}</td><td>${x.actual_amount == null ? '—' : money(x.actual_amount)}</td><td><span class="chip">${x.payment_status}</span></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No expenses yet.</td></tr>'}</tbody></table></div>`;
   const fields = TRIP_FIELDS.filter(f => ['budget','saved_amount'].includes(f.k));
   if (S.role === 'viewer') $$('#bf input', el).forEach(x => x.disabled = true);
   const c = bindForm($('#bf', el), {table:'trips', id:S.trip.id, fields});
   $('#bsave', el).onclick = async () => { fields.forEach(f => c.dirty.add(f.k)); if (await c.flush(true)) render(); };
+  let tripMiles = null;
+  const paintEst = () => {
+    const rows = estimates(tripMiles || 0);
+    $('#est', el).innerHTML = rows.map(([n, v, , how]) => `<div class="item"><span class="grow">${n}<div class="small muted">${n === 'Gas' && tripMiles == null ? 'calculating miles…' : esc(how)}</div></span><b>${money(v)}</b></div>`).join('') + `<div class="item"><span class="grow"><b>Total estimate</b></span><b>${money(rows.reduce((t, r) => t + r[1], 0))}</b></div>`;
+  };
+  paintEst();
+  (async () => { let m = 0; for (const d of days()) { const p = dayPoints(d); if (p.length > 1) try { m += (await route(p)).miles; } catch {} } if (el.isConnected) { tripMiles = m; paintEst(); } })();
+  ensurePins(list('itinerary_stops').map(s => s.location_id && find('locations', s.location_id)));
+  $('#af', el).onsubmit = e => e.preventDefault();
+  $('#af', el).onchange = async e => {
+    const body = JSON.stringify({...assumptions(), [e.target.name]:num(e.target.value)}), n = settingsNote();
+    const r = n ? await db.update('notes', n.id, {body}) : await db.insert('notes', {title:SETTINGS, body});
+    if (r.ok) paintEst();
+  };
+  $('#useest', el).onclick = async e => {
+    if (tripMiles == null) return toast('Still calculating miles. Try again in a moment.');
+    e.target.disabled = true;
+    for (const [n, v, category] of estimates(tripMiles)) {
+      const description = 'Estimate: ' + n, old = list('expenses').find(x => x.description === description), estimated_amount = Math.round(v * 100) / 100;
+      if (old) await db.update('expenses', old.id, {estimated_amount}); else if (v) await db.insert('expenses', {description, category, estimated_amount});
+    }
+    render();
+  };
   $('#add', el).onclick = async () => { if (await flushAll()) openDrawer({title:'New expense', table:'expenses', fields:EXP_FIELDS(), defaults:{trip_id:S.trip.id, category:'Other', payment_status:'Unpaid'}}); };
   $$('[data-id]', el).forEach(r => r.onclick = async () => { if (await flushAll()) openDrawer({title:'Expense', table:'expenses', row:find('expenses', r.dataset.id), fields:EXP_FIELDS()}); });
   $('#csv', el).onclick = () => csv('expenses', list('expenses').map(x => ({...x, reservation:find('reservations', x.reservation_id)?.name})), ['description','category','estimated_amount','actual_amount','payment_status','amount_paid','payment_date','reservation','notes']);
