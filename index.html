@@ -466,6 +466,11 @@ const tripPoints = () => days().flatMap(dayPoints).filter((p, i, a) => !i || p.l
 const days = () => [...list('itinerary_days')].sort((a, b) => a.day_date.localeCompare(b.day_date));
 const dayStops = id => list('itinerary_stops').filter(s => s.day_id === id).sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
 const cat = id => find('categories', id) || {name:'Uncategorized', color:'#80765f'};
+// Food stops are shown as Breakfast / Lunch / Dinner instead of a clock time. A chosen meal is saved as a title prefix.
+const MEALS = ['Breakfast','Lunch','Dinner'];
+const mealOf = st => MEALS.find(m => new RegExp('^' + m + '\\b', 'i').test(st.title || ''));
+const isFood = st => !!mealOf(st) || /restaurant|food|dining|caf[eé]/i.test(cat(st.location_id && find('locations', st.location_id)?.category_id).name);
+const mealName = (st, at) => mealOf(st) || (at == null ? 'Meal' : at < 630 ? 'Breakfast' : at < 900 ? 'Lunch' : 'Dinner');
 
 let maps = [];
 function makeMap(el) {
@@ -976,7 +981,7 @@ V.itinerary = el => {
     <div class="grid cols2"><div class="grid" style="align-content:start">
       <div class="panel"><div class="row between" style="margin-bottom:10px"><h2>${fdate(day.day_date,{weekday:'long',month:'long',day:'numeric'})}</h2><div class="row">${i ? '<button class="edit" id="carry">Start where yesterday ended</button>' : '<button class="edit" id="home">Start from home base</button>'}<button class="primary edit" id="dsv">Save</button></div></div>
         <form id="dayf" class="form" novalidate>${fieldsHtml(DAY_FIELDS, day)}</form></div>
-      <div class="panel"><h2>Stops</h2><div class="small muted">Drag ⠿ to reorder.</div><div id="stops" class="grid" style="gap:6px;margin:10px 0">${stops.map(s => `<div data-stop="${s.id}"><div class="stop"><span class="handle edit" aria-hidden="true">⠿</span><div class="grow click" data-estop="${s.id}">${s.kind !== 'location' ? `<span class="chip">${s.kind}</span> ` : ''}${esc(s.title)}<div class="small muted">${[s.start_time?.slice(0,5), s.duration_minutes ? hm(s.duration_minutes) : '', s.notes].filter(Boolean).map(esc).join(' · ')}</div>${s.location_id ? priceLine(find('locations', s.location_id)) : ''}</div><button class="link edit" data-up="${s.id}" aria-label="Move up">↑</button><button class="link edit" data-down="${s.id}" aria-label="Move down">↓</button><button class="link danger edit" data-rm="${s.id}">Remove</button></div><div class="leg" data-leg="${s.id}"></div></div>`).join('') || '<p class="empty">No stops yet.</p>'}</div>
+      <div class="panel"><h2>Stops</h2><div class="small muted">Drag ⠿ to reorder.</div><div id="stops" class="grid" style="gap:6px;margin:10px 0">${stops.map(s => `<div data-stop="${s.id}"><div class="stop"><span class="handle edit" aria-hidden="true">⠿</span><div class="grow click" data-estop="${s.id}">${isFood(s) ? `<span class="chip">${mealName(s)}</span> ` : s.kind !== 'location' ? `<span class="chip">${s.kind}</span> ` : ''}${esc(s.title)}<div class="small muted">${[isFood(s) ? '' : s.start_time?.slice(0,5), s.duration_minutes ? hm(s.duration_minutes) : '', s.notes].filter(Boolean).map(esc).join(' · ')}</div>${s.location_id ? priceLine(find('locations', s.location_id)) : ''}</div><button class="link edit" data-up="${s.id}" aria-label="Move up">↑</button><button class="link edit" data-down="${s.id}" aria-label="Move down">↓</button><button class="link danger edit" data-rm="${s.id}">Remove</button></div><div class="leg" data-leg="${s.id}"></div></div>`).join('') || '<p class="empty">No stops yet.</p>'}</div>
         <div class="row edit"><select id="pick" class="grow"><option value="">Add from research library…</option>${[...list('locations')].filter(l => l.status !== 'Not going').sort((a,b) => a.name.localeCompare(b.name)).map(l => `<option value="${l.id}">${esc(l.name)}${l.city ? ' · ' + esc(l.city) : ''}</option>`).join('')}</select></div>
         <div class="row edit" style="margin-top:8px"><button data-new="activity">Add activity</button><button data-new="break">Add break</button><button data-new="overnight">Add overnight stay</button></div></div></div>
     <div class="panel" style="align-self:start"><h2>Day route</h2><p id="dtotal" class="small"></p><div id="daymap" class="map" style="height:440px"></div></div></div>`;
@@ -1022,12 +1027,19 @@ V.itinerary = el => {
   $$('[data-rm]', el).forEach(b => b.onclick = async () => { if ((await flushAll()) && (await db.remove('itinerary_stops', b.dataset.rm)).ok) render(); });
   $('#pick', el).onchange = async e => { const l = find('locations', e.target.value); if (l && await flushAll() && await addStop(day.id, {location_id:l.id, title:l.name, duration_minutes:l.visit_minutes})) render(); };
   const stopFields = () => [F('title','Title','text',{required:true, full:true}), F('day_id','Day','select',{options:() => days().map((d,n) => [d.id, `Day ${n+1} · ${fdate(d.day_date)}`])}),
-    F('where','City / where (e.g. Gallup, NM)','text',{virtual:true, full:true}), F('start_time','Start time','time'), F('duration_minutes','Duration (minutes)','number',{min:0, step:1}), F('notes','Notes','textarea')];
-  $$('[data-new]', el).forEach(b => b.onclick = () => openDrawer({title:'Add ' + b.dataset.new, table:'itinerary_stops', fields:stopFields(), onSave:placeStop,
+    F('meal','Meal (breakfast, lunch or dinner)','select',{virtual:true, options:() => [['','Not a meal / automatic'], ...MEALS]}), F('where','City / where (e.g. Gallup, NM)','text',{virtual:true, full:true}), F('start_time','Start time','time'), F('duration_minutes','Duration (minutes)','number',{min:0, step:1}), F('notes','Notes','textarea')];
+  $$('[data-new]', el).forEach(b => b.onclick = () => openDrawer({title:'Add ' + b.dataset.new, table:'itinerary_stops', fields:stopFields(), onSave:saveStop,
     defaults:{trip_id:t.id, day_id:day.id, kind:b.dataset.new, title:{break:'Break', overnight:'Overnight stay', activity:''}[b.dataset.new], position:Math.max(0, ...stops.map(s => s.position)) + 1}}));
-  $$('[data-estop]', el).forEach(x => x.onclick = async () => { if (await flushAll()) { const st = find('itinerary_stops', x.dataset.estop); openDrawer({title:'Edit stop', table:'itinerary_stops', row:{...st, where:whereOf(st)}, fields:stopFields(), onSave:placeStop, delLabel:'Remove'}); } });
+  $$('[data-estop]', el).forEach(x => x.onclick = async () => { if (await flushAll()) { const st = find('itinerary_stops', x.dataset.estop); openDrawer({title:'Edit stop', table:'itinerary_stops', row:{...st, where:whereOf(st), meal:mealOf(st) || ''}, fields:stopFields(), onSave:saveStop, delLabel:'Remove'}); } });
   $('#print-btn', el).onclick = printItinerary;
 };
+async function saveStop(stopId, typed) {
+  await placeStop(stopId, typed);
+  const st = find('itinerary_stops', stopId); if (!st) return;
+  const had = mealOf(st), rest = st.title.replace(/^(breakfast|lunch|dinner)\s*(:\s*|$)/i, '');
+  const title = typed.meal ? (typed.meal === had ? st.title : rest ? `${typed.meal}: ${rest}` : typed.meal) : had && rest && rest !== st.title ? rest : st.title;
+  if (title !== st.title) await db.update('itinerary_stops', st.id, {title});
+}
 // A stop gets on the map through a place record, so a typed city creates (or updates) one.
 function whereOf(stop) {
   const l = stop.location_id && find('locations', stop.location_id);
@@ -1083,7 +1095,7 @@ async function printItinerary() {
     let total = ''; const pts = dayPoints(d);
     if (pts.length > 1) try { total = 'Driving: ' + drive(await route(pts)); } catch { total = 'Driving: route unavailable'; }
     html += `<div class="pday"><h2>Day ${n+1}: ${fdate(d.day_date,{weekday:'long',month:'long',day:'numeric'})} ${esc(d.title || '')}</h2>
-      <p>${esc(d.start_location || '')}${d.destination ? ' → ' + esc(d.destination) : ''}<br>${total}</p><ol>${dayStops(d.id).map(s => { const l = s.location_id && find('locations', s.location_id); return `<li>${s.start_time ? esc(s.start_time.slice(0,5)) + ' ' : ''}<b>${esc(s.title)}</b>${s.duration_minutes ? ` (${hm(s.duration_minutes)})` : ''}${l ? `<br>${esc([l.address,l.city,l.state,l.phone].filter(Boolean).join(', '))}` : ''}${s.notes ? `<br>${esc(s.notes)}` : ''}</li>`; }).join('')}</ol>
+      <p>${esc(d.start_location || '')}${d.destination ? ' → ' + esc(d.destination) : ''}<br>${total}</p><ol>${dayStops(d.id).map(s => { const l = s.location_id && find('locations', s.location_id); return `<li>${isFood(s) ? (mealOf(s) ? '' : 'Meal: ') : s.start_time ? esc(s.start_time.slice(0,5)) + ' ' : ''}<b>${esc(s.title)}</b>${!isFood(s) && s.duration_minutes ? ` (${hm(s.duration_minutes)})` : ''}${l ? `<br>${esc([l.address,l.city,l.state,l.phone].filter(Boolean).join(', '))}` : ''}${s.notes ? `<br>${esc(s.notes)}` : ''}</li>`; }).join('')}</ol>
       ${d.hotel ? `<p><b>Hotel:</b> ${esc(d.hotel)}</p>` : ''}${d.meals ? `<p><b>Meals:</b> ${esc(d.meals)}</p>` : ''}${d.notes ? `<p><b>Notes:</b> ${esc(d.notes)}</p>` : ''}</div>`;
   }
   $('#print').innerHTML = html; setTimeout(() => window.print(), 100);
@@ -1146,13 +1158,13 @@ async function dayPlan(day, leaveLocal) {
     const i = pts.findIndex(p => p.stop === st.id), l = st.location_id && find('locations', st.location_id);
     if (i >= 0) driveTo(i, st.title);
     const p = i >= 0 ? pts[i] : pts[at], z = p ? zone(p, date) : startZone;
-    const length = st.duration_minutes ?? l?.visit_minutes ?? (st.kind === 'break' ? 20 : st.kind === 'overnight' ? 0 : 90);
+    const length = st.duration_minutes ?? l?.visit_minutes ?? (st.kind === 'break' ? 20 : st.kind === 'overnight' ? 0 : isFood(st) ? 60 : 90);
     const arrive = t + z * 60, hours = openHours(l);
     let warn = '', wait = 0;
     if (hours && arrive < hours.open) { wait = hours.open - arrive; warn = `Opens ${clock(hours.open)}. You would wait ${hm(wait)}.`; }
     else if (hours && arrive >= hours.close) warn = `Closed by then (closes ${clock(hours.close)}).`;
     else if (hours && arrive + length > hours.close) warn = `Closes ${clock(hours.close)}, so your visit gets cut short.`;
-    rows.push({stop:st, arrive, leave:arrive + wait + length, length, warn, tip:bestTime(l), hours});
+    rows.push({stop:st, arrive, leave:arrive + wait + length, length, warn, tip:isFood(st) ? '' : bestTime(l), hours, meal:isFood(st) ? mealName(st, arrive) : ''});
     t += wait + length;
   }
   const last = pts[pts.length - 1];
@@ -1162,7 +1174,7 @@ async function dayPlan(day, leaveLocal) {
 async function suggestLeave(day) {
   const pts = dayPoints(day); if (pts.length < 2) return {at:480, why:'A relaxed 8:00 AM start.'};
   const r = await route(pts), date = day.day_date;
-  const first = dayStops(day.id).find(s => s.location_id && openHours(find('locations', s.location_id)) && pts.findIndex(p => p.stop === s.id) > 0);
+  const first = dayStops(day.id).find(s => !isFood(s) && s.location_id && openHours(find('locations', s.location_id)) && pts.findIndex(p => p.stop === s.id) > 0);
   let at = 480, why = 'A steady 8:00 AM start.';
   if (first) {
     const i = pts.findIndex(p => p.stop === first.id), before = r.legs.slice(0, i).reduce((a, l) => a + l.mins, 0), h = openHours(find('locations', first.location_id));
@@ -1195,7 +1207,7 @@ V.timing = el => {
       (plan.rush.length ? `<p class="err small"><b>Rush hour likely:</b> ${plan.rush.map(esc).join(', ')}</p>` : '');
     $('#plan', el).innerHTML = `<div class="item"><b style="width:82px">${clock(leave)}</b><span class="grow">Leave ${esc(plan.pts[0]?.label || '')}</span></div>` + (plan.rows.map(x => x.drive ? `<div class="leg" style="padding-left:92px">${esc(x.text)}</div>` :
       x.end ? `<div class="item"><b style="width:82px">${clock(x.arrive)}</b><span class="grow">Arrive ${esc(x.text)}</span></div>` :
-      `<div class="item" style="align-items:flex-start"><b style="width:82px">${clock(x.arrive)}</b><span class="grow"><b>${esc(x.stop.title)}</b><div class="small muted">${x.length ? `Stay ${hm(x.length)}, leave ${clock(x.leave)}` : 'Stop for the night'}${x.hours ? ` · Open ${clock(x.hours.open)}–${clock(x.hours.close)} (${esc(x.hours.source)})` : ''}</div>${x.warn ? `<div class="small err">${esc(x.warn)}</div>` : ''}<div class="small">${esc(x.tip)}</div></span></div>`).join('') || '<p class="empty">Add stops to this day in the Itinerary.</p>');
+      `<div class="item" style="align-items:flex-start"><b style="width:82px">${x.meal || clock(x.arrive)}</b><span class="grow"><b>${esc(x.stop.title)}</b><div class="small muted">${x.meal ? '' : x.length ? `Stay ${hm(x.length)}, leave ${clock(x.leave)}` : 'Stop for the night'}${x.hours ? `${x.meal ? '' : ' · '}Open ${clock(x.hours.open)}–${clock(x.hours.close)} (${esc(x.hours.source)})` : ''}</div>${x.warn ? `<div class="small err">${esc(x.warn)}</div>` : ''}<div class="small">${esc(x.tip)}</div></span></div>`).join('') || '<p class="empty">Add stops to this day in the Itinerary.</p>');
     if (plan.pts.length > 1) { const a = $('#traffic', el), q = p => `${p.lat},${p.lng}`; a.hidden = false; a.href = `https://www.google.com/maps/dir/?api=1&origin=${q(plan.pts[0])}&destination=${q(plan.pts.at(-1))}&waypoints=${encodeURIComponent(plan.pts.slice(1,-1).slice(0,9).map(q).join('|'))}`; }
   };
   (async () => {
@@ -1210,7 +1222,7 @@ V.timing = el => {
   $('#apply', el).onclick = async e => {
     const rows = (plan?.rows || []).filter(x => x.stop); if (!rows.length) return toast('No stops on this day yet');
     e.target.disabled = true; let ok = true;
-    for (const x of rows) ok = (await db.update('itinerary_stops', x.stop.id, {start_time:hhmm(((x.arrive % 1440) + 1440) % 1440)})).ok && ok;
+    for (const x of rows) ok = (await db.update('itinerary_stops', x.stop.id, {start_time:x.meal ? null : hhmm(((x.arrive % 1440) + 1440) % 1440)})).ok && ok;
     e.target.disabled = false; if (ok) toast('Times added to your itinerary');
   };
 };
