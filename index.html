@@ -1063,6 +1063,137 @@ async function printItinerary() {
   $('#print').innerHTML = html; setTimeout(() => window.print(), 100);
 }
 
+// ───────── day timing ─────────
+// Typical rush hours only: there is no free live or forecast traffic feed.
+const METROS = [['Phoenix',33.45,-112.07],['Albuquerque',35.08,-106.65],['Colorado Springs',38.83,-104.82],['Denver',39.74,-104.99],['Fort Collins',40.55,-105.07]];
+const HOURS = [{m:/explora/i, h:[600,1020]},{m:/biopark/i, h:[540,1020]},{m:/cheyenne mountain zoo/i, h:[540,1020]},{m:/ghost town museum/i, h:[600,1080]}];
+const clock = m => { m = ((Math.round(m / 5) * 5) % 1440 + 1440) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2,'0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const hhmm = m => { m = Math.round(m / 5) * 5; return `${String(Math.floor(m / 60)).padStart(2,'0')}:${String(m % 60).padStart(2,'0')}`; };
+const mins = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+// Arizona skips daylight saving, so NM, CO and WY clocks read one hour later from mid-March to early November
+const zone = (p, date) => { const mo = +date.slice(5,7); return mo > 3 && mo < 11 && p.lng > -109.046 && p.lng < -102 ? 1 : 0; };
+const near = (lat, lng, miles = 25) => METROS.find(([, a, b]) => Math.hypot((lat - a) * 69, (lng - b) * 69 * Math.cos(a * Math.PI / 180)) < miles);
+const rushHour = (local, date) => { const d = dt(date).getDay(); return d > 0 && d < 6 && ((local >= 390 && local < 540) || (local >= 930 && local < 1110)); };
+function openHours(l) {
+  const x = /(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*(?:-|–|to)\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?/i.exec(l?.opening_hours || '');
+  if (x) {
+    const at = (h, m, ap, pm) => (ap ? (+h % 12) + (ap.toLowerCase() === 'pm' ? 12 : 0) : +h < 7 && pm ? +h + 12 : +h) * 60 + +(m || 0);
+    const open = at(x[1], x[2], x[3], false), close = at(x[4], x[5], x[6], true);
+    if (close > open) return {open, close, source:'from the hours saved on this place'};
+  }
+  const g = l && HOURS.find(h => h.m.test(l.name));
+  return g ? {open:g.h[0], close:g.h[1], source:'hours looked up Dec 2026, confirm before you go'} : null;
+}
+const bestTime = l => {
+  const c = l ? cat(l.category_id).name : '';
+  if (/Zoos/.test(c)) return 'Best at opening: cooler, and animals tend to be more active.';
+  if (/Nature|Scenic|Weird|Trains/.test(c)) return 'Best in the morning or early evening. Summer afternoons often bring storms in the mountains.';
+  if (/Museums|science/.test(c)) return 'Good any time, and a handy way to escape afternoon heat.';
+  if (/Kids|cowboy|Ghost|Historic/.test(c)) return 'Best early, before crowds and heat.';
+  if (/Restaurants/.test(c)) return 'Eat before 11:30 or after 1:30 to skip the lunch line.';
+  return '';
+};
+async function dayPlan(day, leaveLocal) {
+  const pts = dayPoints(day), r = pts.length > 1 ? await route(pts) : null, stops = dayStops(day.id), date = day.day_date;
+  const startZone = pts[0] ? zone(pts[0], date) : 0;
+  let t = leaveLocal - startZone * 60, at = 0;          // t is kept in Arizona time
+  const rows = [], rush = new Set();
+  const driveTo = (i, label) => {
+    if (!r || i <= at) return;
+    let miles = 0, minutes = 0;
+    for (let k = at; k < i; k++) { miles += r.legs[k].miles; minutes += r.legs[k].mins; }
+    // warn if the road passes a big city at a typical rush hour
+    const all = r.line, lens = all.map((p, n) => n ? Math.hypot(p[0] - all[n-1][0], (p[1] - all[n-1][1]) * .78) : 0), total = lens.reduce((a, b) => a + b, 0) || 1;
+    const before = r.legs.slice(0, at).reduce((a, l) => a + l.miles, 0) / r.miles, share = miles / r.miles;
+    let run = 0;
+    all.forEach((p, n) => {
+      run += lens[n]; const f = run / total; if (f < before || f > before + share) return;
+      const metro = near(p[0], p[1]); if (!metro) return;
+      const when = t + minutes * (share ? (f - before) / share : 0) + zone({lng:p[1]}, date) * 60;
+      if (rushHour(when, date)) rush.add(`${metro[0]} around ${clock(when)}`);
+    });
+    const stretch = Math.floor(minutes / 120) * 15;
+    rows.push({drive:true, text:`Drive ${Math.round(miles)} mi, ${hm(minutes)}${stretch ? ` plus ${stretch} min for stretch breaks` : ''} to ${label}`});
+    t += minutes + stretch; at = i;
+  };
+  for (const st of stops) {
+    const i = pts.findIndex(p => p.stop === st.id), l = st.location_id && find('locations', st.location_id);
+    if (i >= 0) driveTo(i, st.title);
+    const p = i >= 0 ? pts[i] : pts[at], z = p ? zone(p, date) : startZone;
+    const length = st.duration_minutes ?? l?.visit_minutes ?? (st.kind === 'break' ? 20 : st.kind === 'overnight' ? 0 : 90);
+    const arrive = t + z * 60, hours = openHours(l);
+    let warn = '', wait = 0;
+    if (hours && arrive < hours.open) { wait = hours.open - arrive; warn = `Opens ${clock(hours.open)}. You would wait ${hm(wait)}.`; }
+    else if (hours && arrive >= hours.close) warn = `Closed by then (closes ${clock(hours.close)}).`;
+    else if (hours && arrive + length > hours.close) warn = `Closes ${clock(hours.close)}, so your visit gets cut short.`;
+    rows.push({stop:st, arrive, leave:arrive + wait + length, length, warn, tip:bestTime(l), hours});
+    t += wait + length;
+  }
+  const last = pts[pts.length - 1];
+  if (last && !last.stop && pts.length - 1 > at) { driveTo(pts.length - 1, last.label || 'destination'); rows.push({end:true, arrive:t + zone(last, date) * 60, text:last.label || 'Destination'}); }
+  return {rows, rush:[...rush], pts, route:r, changesZone:pts.some(p => zone(p, date) !== startZone)};
+}
+async function suggestLeave(day) {
+  const pts = dayPoints(day); if (pts.length < 2) return {at:480, why:'A relaxed 8:00 AM start.'};
+  const r = await route(pts), date = day.day_date;
+  const first = dayStops(day.id).find(s => s.location_id && openHours(find('locations', s.location_id)) && pts.findIndex(p => p.stop === s.id) > 0);
+  let at = 480, why = 'A steady 8:00 AM start.';
+  if (first) {
+    const i = pts.findIndex(p => p.stop === first.id), before = r.legs.slice(0, i).reduce((a, l) => a + l.mins, 0), h = openHours(find('locations', first.location_id));
+    const stretch = Math.floor(before / 120) * 15, between = dayStops(day.id).slice(0, dayStops(day.id).indexOf(first)).reduce((a, s) => a + num(s.duration_minutes), 0);
+    const want = h.open - (zone(pts[i], date) - zone(pts[0], date)) * 60 - before - stretch - between;
+    at = Math.min(600, Math.max(360, want));
+    why = want < 360 ? `${first.title} opens at ${clock(h.open)}, but you can't make opening without leaving before 6:00.` : `Gets you to ${first.title} about when it opens (${clock(h.open)}).`;
+  } else if (r.mins > 240) { at = 390; why = 'Long drive day, so an early start gets you in before dinner.'; }
+  if (near(pts[0].lat, pts[0].lng) && rushHour(at, date)) { at = 360; why += ' Moved to 6:00 to beat city rush hour.'; }
+  return {at, why};
+}
+let timingDay = null;
+V.timing = el => {
+  const ds = days();
+  if (!ds.length) { el.innerHTML = head('Day Timing') + '<div class="panel">Set your trip dates first.</div>'; return; }
+  const day = ds.find(d => d.id === timingDay) || ds.find(d => dayStops(d.id).length) || ds[0]; timingDay = day.id;
+  const saved = assumptions().leave?.[day.day_date];
+  el.innerHTML = head('Day Timing') + `<div class="days">${ds.map((d, n) => `<button class="${d.id === day.id ? 'on' : ''}" data-day="${d.id}"><b>Day ${n+1}</b><div class="small">${fdate(d.day_date,{weekday:'short',month:'short',day:'numeric'})}</div></button>`).join('')}</div>
+    <div class="panel"><div class="row between"><h2>${fdate(day.day_date,{weekday:'long',month:'long',day:'numeric'})}</h2><label class="row">Leave at <input type="time" id="leave" style="width:140px"></label></div>
+    <p id="why" class="small">Working it out…</p><div id="notes"></div><div id="plan"></div><div class="row" style="margin-top:12px"><button id="apply" class="primary edit">Put these times on my itinerary</button><a id="traffic" target="_blank" rel="noopener" hidden>Check live traffic on Google Maps</a></div></div>
+    <p class="small muted">Rush-hour warnings use typical weekday times (6:30–9 AM, 3:30–6:30 PM), not live traffic or road work. Check the map the morning you leave.</p>`;
+  $$('[data-day]', el).forEach(b => b.onclick = () => { timingDay = b.dataset.day; render(); });
+  ensurePins(list('itinerary_stops').map(s => s.location_id && find('locations', s.location_id)));
+  let plan = null, run = 0;
+  const paint = async leave => {
+    const mine = ++run;
+    try { plan = await dayPlan(day, leave); } catch { $('#plan', el).innerHTML = '<p class="err">Driving times are unavailable right now.</p>'; return; }
+    if (mine !== run || !el.isConnected) return;
+    $('#notes', el).innerHTML = (plan.changesZone ? '<p class="small"><b>Clock change:</b> Arizona stays on standard time, so you lose or gain 1 hour at the state line. Times below are local.</p>' : '') +
+      (plan.rush.length ? `<p class="err small"><b>Rush hour likely:</b> ${plan.rush.map(esc).join(', ')}</p>` : '');
+    $('#plan', el).innerHTML = `<div class="item"><b style="width:82px">${clock(leave)}</b><span class="grow">Leave ${esc(plan.pts[0]?.label || '')}</span></div>` + (plan.rows.map(x => x.drive ? `<div class="leg" style="padding-left:92px">${esc(x.text)}</div>` :
+      x.end ? `<div class="item"><b style="width:82px">${clock(x.arrive)}</b><span class="grow">Arrive ${esc(x.text)}</span></div>` :
+      `<div class="item" style="align-items:flex-start"><b style="width:82px">${clock(x.arrive)}</b><span class="grow"><b>${esc(x.stop.title)}</b><div class="small muted">${x.length ? `Stay ${hm(x.length)}, leave ${clock(x.leave)}` : 'Stop for the night'}${x.hours ? ` · Open ${clock(x.hours.open)}–${clock(x.hours.close)} (${esc(x.hours.source)})` : ''}</div>${x.warn ? `<div class="small err">${esc(x.warn)}</div>` : ''}<div class="small">${esc(x.tip)}</div></span></div>`).join('') || '<p class="empty">Add stops to this day in the Itinerary.</p>');
+    if (plan.pts.length > 1) { const a = $('#traffic', el), q = p => `${p.lat},${p.lng}`; a.hidden = false; a.href = `https://www.google.com/maps/dir/?api=1&origin=${q(plan.pts[0])}&destination=${q(plan.pts.at(-1))}&waypoints=${encodeURIComponent(plan.pts.slice(1,-1).slice(0,9).map(q).join('|'))}`; }
+  };
+  (async () => {
+    let best; try { best = await suggestLeave(day); } catch { best = {at:480, why:'Driving times are unavailable, so this is a default.'}; }
+    if (!el.isConnected) return;
+    $('#why', el).innerHTML = `<b>Suggested departure: ${clock(best.at)}.</b> ${esc(best.why)}`;
+    const leave = saved ? mins(saved) : best.at;
+    $('#leave', el).value = hhmm(leave); paint(leave);
+  })();
+  if (S.role === 'viewer') $('#leave', el).disabled = true;
+  $('#leave', el).onchange = async e => { if (!e.target.value) return; paint(mins(e.target.value)); await saveSettings({leave:{...assumptions().leave, [day.day_date]:e.target.value}}); };
+  $('#apply', el).onclick = async e => {
+    const rows = (plan?.rows || []).filter(x => x.stop); if (!rows.length) return toast('No stops on this day yet');
+    e.target.disabled = true; let ok = true;
+    for (const x of rows) ok = (await db.update('itinerary_stops', x.stop.id, {start_time:hhmm(((x.arrive % 1440) + 1440) % 1440)})).ok && ok;
+    e.target.disabled = false; if (ok) toast('Times added to your itinerary');
+  };
+};
+async function saveSettings(patch) {
+  let v = {}; const n = settingsNote(); try { v = JSON.parse(n?.body || '{}'); } catch {}
+  const body = JSON.stringify({...v, ...patch});
+  return n ? db.update('notes', n.id, {body}) : db.insert('notes', {title:SETTINGS, body});
+}
+
 // ───────── budget ─────────
 const EXP_FIELDS = () => [F('description','Description','text',{required:true, full:true}), F('category','Category','select',{options:() => BUDGET_CATS, def:'Other'}),
   F('payment_status','Payment status','select',{options:() => ['Unpaid','Partially paid','Paid'], def:'Unpaid'}), F('estimated_amount','Estimated ($)','number',{zero:true, min:0}), F('actual_amount','Actual ($)','number',{min:0}),
@@ -1102,8 +1233,7 @@ V.budget = el => {
   ensurePins(list('itinerary_stops').map(s => s.location_id && find('locations', s.location_id)));
   $('#af', el).onsubmit = e => e.preventDefault();
   $('#af', el).onchange = async e => {
-    const body = JSON.stringify({...assumptions(), [e.target.name]:num(e.target.value)}), n = settingsNote();
-    const r = n ? await db.update('notes', n.id, {body}) : await db.insert('notes', {title:SETTINGS, body});
+    const r = await saveSettings({[e.target.name]:num(e.target.value)});
     if (r.ok) paintEst();
   };
   $('#useest', el).onclick = async e => {
@@ -1296,7 +1426,7 @@ V.settings = el => {
 };
 
 // ───────── loading, routing, auth ─────────
-const NAV = [['dashboard','Dashboard'],['trips','My Trips'],['map','Interactive Map'],['discover','Discover'],['library','Research Library'],['itinerary','Itinerary'],['budget','Budget'],['reservations','Hotels & Reservations'],['family','Family Travel Center'],['memories','Memories'],['settings','Settings']];
+const NAV = [['dashboard','Dashboard'],['trips','My Trips'],['map','Interactive Map'],['discover','Discover'],['library','Research Library'],['itinerary','Itinerary'],['timing','Day Timing'],['budget','Budget'],['reservations','Hotels & Reservations'],['family','Family Travel Center'],['memories','Memories'],['settings','Settings']];
 const tripOptions = () => S.trips.filter(t => !t.archived || t.id === S.trip?.id).map(t => `<option value="${t.id}" ${t.id === S.trip?.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
 async function load(table) { const rows = must(await sb.from(table).select('*').eq('trip_id', S.trip.id).order('created_at').order('id')); S.d[table] = rows; }
 async function loadAll() {
