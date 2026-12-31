@@ -264,7 +264,7 @@ function bindForm(formEl, {table, id, fields, after}) {
     dirty: new Set(), timer: null, isNew: !id, el: formEl,
     values(keys) {
       const o = {};
-      for (const f of fields) if (f.k && (!keys || keys.has(f.k))) o[f.k] = readField(f, formEl.elements[f.k]);
+      for (const f of fields) if (f.k && !f.virtual && (!keys || keys.has(f.k))) o[f.k] = readField(f, formEl.elements[f.k]);
       return o;
     },
     valid(show) { if (formEl.checkValidity()) return true; if (show) formEl.reportValidity(); return false; },
@@ -284,7 +284,7 @@ function bindForm(formEl, {table, id, fields, after}) {
     destroy() { clearTimeout(this.timer); forms.delete(this); }
   };
   const onEdit = e => {
-    if (!e.target.name) return;
+    if (!e.target.name || fields.some(f => f.k === e.target.name && f.virtual)) return;
     c.dirty.add(e.target.name);
     if (c.isNew) return;
     $('#save').dataset.s = 'saving'; $('#save').textContent = 'Unsaved changes';
@@ -309,7 +309,7 @@ window.addEventListener('beforeunload', e => { if (hasDirty() || Save.unsafe) { 
 
 // ───────── drawer (record editor) ─────────
 let drawer = null;
-function openDrawer({title, table, row, fields, defaults = {}, extra, badge, after, onCreate, onDelete, delLabel = 'Delete'}) {
+function openDrawer({title, table, row, fields, defaults = {}, extra, badge, after, onSave, onCreate, onDelete, delLabel = 'Delete'}) {
   closeDrawer(true);
   const d = $('#drawer');
   d.innerHTML = `<header><h2 class="grow">${esc(title)}</h2><button id="dclose" aria-label="Close">✕</button></header>
@@ -324,14 +324,15 @@ function openDrawer({title, table, row, fields, defaults = {}, extra, badge, aft
     $('#dsave').onclick = async () => {
       if (!c.valid(true)) return;
       const btn = $('#dsave'); btn.disabled = true;
+      const typed = Object.fromEntries(fields.filter(f => f.virtual).map(f => [f.k, formEl.elements[f.k].value.trim()]));
       if (row) {
-        fields.forEach(f => f.k && c.dirty.add(f.k));
-        if (await c.flush(true)) { closeDrawer(true); render(); }
+        fields.forEach(f => f.k && !f.virtual && c.dirty.add(f.k));
+        if (await c.flush(true)) { if (onSave) await onSave(row.id, typed); closeDrawer(true); render(); }
       } else {
         const newRow = {...defaults, ...c.values()};
         drawer.newId = drawer.newId || uid();
         const r = await db.insert(table, {id: drawer.newId, ...newRow});
-        if (r.ok) { c.dirty.clear(); closeDrawer(true); if (after) await after(r.value, newRow); render(); if (onCreate) onCreate(r.value); }
+        if (r.ok) { c.dirty.clear(); if (onSave) await onSave(r.value.id, typed); closeDrawer(true); if (after) await after(r.value, newRow); render(); if (onCreate) onCreate(r.value); }
       }
       btn.disabled = false;
     };
@@ -1021,12 +1022,37 @@ V.itinerary = el => {
   $$('[data-rm]', el).forEach(b => b.onclick = async () => { if ((await flushAll()) && (await db.remove('itinerary_stops', b.dataset.rm)).ok) render(); });
   $('#pick', el).onchange = async e => { const l = find('locations', e.target.value); if (l && await flushAll() && await addStop(day.id, {location_id:l.id, title:l.name, duration_minutes:l.visit_minutes})) render(); };
   const stopFields = () => [F('title','Title','text',{required:true, full:true}), F('day_id','Day','select',{options:() => days().map((d,n) => [d.id, `Day ${n+1} · ${fdate(d.day_date)}`])}),
-    F('start_time','Start time','time'), F('duration_minutes','Duration (minutes)','number',{min:0, step:1}), F('notes','Notes','textarea')];
-  $$('[data-new]', el).forEach(b => b.onclick = () => openDrawer({title:'Add ' + b.dataset.new, table:'itinerary_stops', fields:stopFields(),
+    F('where','City / where (e.g. Gallup, NM)','text',{virtual:true, full:true}), F('start_time','Start time','time'), F('duration_minutes','Duration (minutes)','number',{min:0, step:1}), F('notes','Notes','textarea')];
+  $$('[data-new]', el).forEach(b => b.onclick = () => openDrawer({title:'Add ' + b.dataset.new, table:'itinerary_stops', fields:stopFields(), onSave:placeStop,
     defaults:{trip_id:t.id, day_id:day.id, kind:b.dataset.new, title:{break:'Break', overnight:'Overnight stay', activity:''}[b.dataset.new], position:Math.max(0, ...stops.map(s => s.position)) + 1}}));
-  $$('[data-estop]', el).forEach(x => x.onclick = async () => { if (await flushAll()) openDrawer({title:'Edit stop', table:'itinerary_stops', row:find('itinerary_stops', x.dataset.estop), fields:stopFields(), delLabel:'Remove'}); });
+  $$('[data-estop]', el).forEach(x => x.onclick = async () => { if (await flushAll()) { const st = find('itinerary_stops', x.dataset.estop); openDrawer({title:'Edit stop', table:'itinerary_stops', row:{...st, where:whereOf(st)}, fields:stopFields(), onSave:placeStop, delLabel:'Remove'}); } });
   $('#print-btn', el).onclick = printItinerary;
 };
+// A stop gets on the map through a place record, so a typed city creates (or updates) one.
+function whereOf(stop) {
+  const l = stop.location_id && find('locations', stop.location_id);
+  if (!l) return '';
+  return l.provider_data?.typed || [l.city, l.state].filter(Boolean).join(', ') || l.address || '';
+}
+async function placeStop(stopId, {where}) {
+  const st = find('itinerary_stops', stopId);
+  if (!st || !where) return;
+  const linked = st.location_id && find('locations', st.location_id);
+  if (linked && where === whereOf(st) && located(linked)) return;
+  const g = await geocode(where);
+  if (!g) return toast(`Stop saved, but "${where}" was not found on the map. Open it and try City, State.`);
+  const parts = where.split(',').map(x => x.trim()).filter(Boolean);
+  const night = st.kind === 'overnight';
+  const title = night && st.title === 'Overnight stay' ? `Overnight in ${parts.slice(0, 2).join(', ')}` : st.title;
+  const simple = parts.length <= 2 && !/\d/.test(where);
+  const place = {name:title, address:simple ? null : where, city:simple ? parts[0] : null, state:simple ? parts[1] || null : null,
+    latitude:g.lat, longitude:g.lng, provider_data:{typed:where}};
+  // only rewrite a place this form made; research library records are left alone
+  if (linked?.provider_data?.typed) { await db.update('locations', linked.id, place); if (title !== st.title) await db.update('itinerary_stops', st.id, {title}); return; }
+  const hotels = night && list('categories').find(c => /hotel|lodg/i.test(c.name));
+  const r = await db.insert('locations', {...place, category_id:hotels ? hotels.id : null, status:'Interested', priority:'Medium', country:'USA'});
+  if (r.ok) await db.update('itinerary_stops', st.id, {location_id:r.value.id, title});
+}
 async function paintGlance(el, open) {
   const m = makeMap($('#allmap', el)), ds = days(), all = [];
   const short = v => String(v || '').split(',')[0];
